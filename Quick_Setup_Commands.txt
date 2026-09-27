@@ -1,0 +1,491 @@
+================================================================================
+        CUSTOMS CLEARANCE ENGINE - QUICK SETUP COMMANDS
+                    Step-by-Step for Windows WSL
+================================================================================
+
+You have: Docker ✓ | WSL ✓ | Python ✓
+
+Now follow these commands in order:
+
+
+================================================================================
+                    STEP 1: VERIFY YOUR INSTALLATIONS
+================================================================================
+
+Open PowerShell or WSL Terminal and run these commands to verify:
+
+Check Docker:
+   docker --version
+   Expected: Docker version 20.10.x or higher
+
+Check Docker Compose:
+   docker-compose --version
+   Expected: Docker Compose version 1.29.x or higher
+
+Check Python:
+   python --version
+   Expected: Python 3.8 or higher
+
+If all show versions, you're ready! ✓
+
+
+================================================================================
+                    STEP 2: NAVIGATE TO PROJECT FOLDER
+================================================================================
+
+Open PowerShell and navigate to where you downloaded the zip file:
+
+   cd C:\path\to\your\downloads
+   # Example: cd C:\Users\YourName\Downloads
+
+Verify the zip file exists:
+
+   dir | findstr customs
+
+You should see: 1788149857171_customs_clearance_engine.zip
+
+
+================================================================================
+                    STEP 3: EXTRACT THE PROJECT
+================================================================================
+
+Extract the zip file:
+
+   # Using PowerShell:
+   Expand-Archive -Path 1788149857171_customs_clearance_engine.zip -DestinationPath .
+
+   # Or using 7-Zip (if installed):
+   7z x 1788149857171_customs_clearance_engine.zip
+
+Navigate into the project:
+
+   cd customs_clearance_engine
+
+Verify the structure:
+
+   dir
+   # You should see: customs_project, customs, ml_training, sql, docs, docker-compose.yml, Dockerfile, requirements.txt
+
+
+================================================================================
+                    STEP 4: CONFIGURE ENVIRONMENT VARIABLES
+================================================================================
+
+Copy the example environment file:
+
+   copy .env.example .env
+
+Open .env file in a text editor (Notepad, VS Code, etc.):
+
+   notepad .env
+
+You should see something like:
+
+   DEBUG=True
+   SECRET_KEY=your-secret-key-here-change-this-in-production
+   DB_ENGINE=django.db.backends.postgresql
+   DB_NAME=customs_db
+   DB_USER=customs_user
+   DB_PASSWORD=secure_password_123
+   DB_HOST=db
+   DB_PORT=5432
+   REDIS_URL=redis://redis:6379/0
+
+Keep the defaults for now - they work with docker-compose.yml
+
+Save and close the file.
+
+
+================================================================================
+                    STEP 5: BUILD AND START DOCKER CONTAINERS
+================================================================================
+
+This will download images and start all services (takes 5-10 minutes first time):
+
+   docker-compose up --build
+
+Wait for messages like:
+   "web_1  | Starting development server at http://0.0.0.0:8000/"
+
+Keep this terminal open and running!
+
+
+================================================================================
+                    STEP 6: OPEN NEW TERMINAL FOR DATABASE SETUP
+================================================================================
+
+Open a NEW PowerShell window (keep the docker-compose one running):
+
+   cd C:\path\to\customs_clearance_engine
+   # Go back to your project folder
+
+Run database migrations:
+
+   docker-compose exec web python manage.py migrate
+
+Wait for "Operations to perform" messages to complete.
+
+Result: All tables are created in PostgreSQL
+
+
+================================================================================
+                    STEP 7: SEED HS CODES
+================================================================================
+
+Populate the HS (Harmonized System) codes database:
+
+   docker-compose exec web python manage.py seed_hscodes
+
+This seeds Indian Customs Tariff codes into the database.
+
+Result: Customs tariff codes are ready to use
+
+
+================================================================================
+                    STEP 8: CREATE ADMIN USER
+================================================================================
+
+Create a superuser account to access the admin panel:
+
+   docker-compose exec web python manage.py createsuperuser
+
+Follow the prompts:
+
+   Username: admin
+   Email: admin@example.com
+   Password: (type a secure password and press Enter)
+   Password (again): (repeat the password)
+
+Write down your username and password - you'll need them to login!
+
+Result: Admin account created
+
+
+================================================================================
+                    STEP 9: TRAIN ML MODELS (OPTIONAL BUT RECOMMENDED)
+================================================================================
+
+The models are already included, but you can retrain them:
+
+Generate synthetic training data:
+
+   docker-compose exec web python ml_training/generate_synthetic_data.py
+
+Train risk model:
+
+   docker-compose exec web python ml_training/train_risk_model.py
+
+Train clearance time predictor:
+
+   docker-compose exec web python ml_training/train_clearance_model.py
+
+Train HS code classifier:
+
+   docker-compose exec web python ml_training/train_hs_classifier.py
+
+Result: ML models are trained and ready to use
+
+⏱️ Note: These commands take 2-3 minutes each
+
+
+================================================================================
+                    STEP 10: ACCESS THE APPLICATION
+================================================================================
+
+Open your web browser and go to:
+
+   http://localhost:8000/admin
+
+Login with the admin credentials you created:
+   Username: admin
+   Password: (your password from step 8)
+
+Success! You should see Django Admin Dashboard with:
+   • Shipment section
+   • Declaration section
+   • Inspection section
+   • User management
+   • And more...
+
+
+================================================================================
+                    QUICK REFERENCE - IMPORTANT URLS
+================================================================================
+
+After setup, access these URLs in your browser:
+
+Django Admin Panel:
+   http://localhost:8000/admin
+   (Login with admin credentials)
+
+REST API Root:
+   http://localhost:8000/api/
+
+API Endpoints Examples:
+   http://localhost:8000/api/shipments/
+   http://localhost:8000/api/declarations/
+   http://localhost:8000/api/inspections/
+   http://localhost:8000/api/payments/
+
+Database Viewer (if pgAdmin is running):
+   http://localhost:5050
+
+Celery Task Monitor (if Flower is running):
+   http://localhost:5555
+
+
+================================================================================
+                    COMMON COMMANDS FOR DAILY USE
+================================================================================
+
+Start the application:
+   docker-compose up -d
+   (runs in background)
+
+Stop the application:
+   docker-compose down
+
+View logs:
+   docker-compose logs -f web     (follow Django logs)
+   docker-compose logs -f db      (database logs)
+   docker-compose logs -f celery  (async tasks logs)
+
+Restart a service:
+   docker-compose restart web
+
+Access database terminal:
+   docker-compose exec db psql -U customs_user -d customs_db
+
+Query the database:
+   docker-compose exec db psql -U customs_user -d customs_db -c "SELECT * FROM customs_shipment;"
+
+Run Django shell:
+   docker-compose exec web python manage.py shell
+
+Run tests:
+   docker-compose exec web python manage.py test
+
+
+================================================================================
+                    TESTING THE API (OPTIONAL)
+================================================================================
+
+Using PowerShell to test API endpoints:
+
+1. Get an authentication token:
+
+   $body = @{
+       username = "admin"
+       password = "your-password"
+   } | ConvertTo-Json
+   
+   $response = Invoke-RestMethod -Uri "http://localhost:8000/api/token/" `
+       -Method Post `
+       -Body $body `
+       -ContentType "application/json"
+   
+   $token = $response.access
+   $token
+
+2. Create a shipment:
+
+   $headers = @{
+       "Authorization" = "Bearer $token"
+       "Content-Type" = "application/json"
+   }
+   
+   $shipmentData = @{
+       tracking_number = "TEST001"
+       origin_country = "CN"
+       destination = "Delhi"
+       declared_value = 50000
+       importer_iec = "1234567890ABCDE"
+   } | ConvertTo-Json
+   
+   Invoke-RestMethod -Uri "http://localhost:8000/api/shipments/" `
+       -Method Post `
+       -Headers $headers `
+       -Body $shipmentData
+
+3. Get all shipments:
+
+   Invoke-RestMethod -Uri "http://localhost:8000/api/shipments/" `
+       -Method Get `
+       -Headers $headers
+
+
+================================================================================
+                    TROUBLESHOOTING QUICK FIXES
+================================================================================
+
+Problem: "Cannot connect to Docker daemon"
+Solution:
+   • Make sure Docker Desktop is running (check taskbar)
+   • Restart Docker Desktop if not running
+   • Restart PowerShell
+
+Problem: "Port 8000 already in use"
+Solution:
+   • Stop docker-compose: docker-compose down
+   • Wait 10 seconds
+   • Try again: docker-compose up --build
+
+Problem: "Database connection refused"
+Solution:
+   • Make sure containers are running: docker-compose ps
+   • Check logs: docker-compose logs db
+   • Rebuild: docker-compose down -v && docker-compose up --build
+
+Problem: "Migrations error"
+Solution:
+   docker-compose down -v
+   docker-compose up --build
+   docker-compose exec web python manage.py migrate
+
+Problem: "Admin login not working"
+Solution:
+   • Verify you created superuser: docker-compose exec web python manage.py createsuperuser
+   • Check username and password are correct
+   • Clear browser cache and cookies
+   • Try in incognito/private window
+
+Problem: "ML models not found"
+Solution:
+   • Retrain models: docker-compose exec web python ml_training/train_risk_model.py
+   • Check files exist: docker-compose exec web ls -la customs/ml/artifacts/
+
+Problem: Docker is slow on Windows
+Solution:
+   • Make sure WSL2 is properly installed
+   • Don't put project on Windows C: drive, use WSL filesystem
+   • Allocate more resources to WSL in Docker Desktop settings
+
+
+================================================================================
+                    WHAT EACH SERVICE DOES
+================================================================================
+
+Your Docker setup includes 4 services:
+
+1. web (Django Application)
+   • Your actual application
+   • REST API endpoints
+   • Admin panel
+   • Runs on port 8000
+
+2. db (PostgreSQL Database)
+   • Stores all data
+   • Has audit logs and triggers
+   • Runs on port 5432
+
+3. redis (Cache & Task Queue)
+   • Caches data
+   • Manages Celery tasks
+   • Runs on port 6379
+
+4. celery (Background Task Worker)
+   • Processes long-running tasks
+   • Runs ML models
+   • No external port needed
+
+
+================================================================================
+                    NEXT STEPS AFTER SETUP
+================================================================================
+
+1. Login to Admin Panel:
+   ✓ Go to http://localhost:8000/admin
+   ✓ Create test shipments
+   ✓ View inspection records
+   ✓ Check audit logs
+
+2. Test REST API:
+   ✓ Use Postman or curl to test endpoints
+   ✓ Create shipments via API
+   ✓ Get shipment status
+
+3. Explore Features:
+   ✓ View risk assessments
+   ✓ Check ML model predictions
+   ✓ Monitor clearance times
+   ✓ Generate reports
+
+4. Customize:
+   ✓ Add more HS codes
+   ✓ Create more user accounts
+   ✓ Set up email notifications
+   ✓ Configure integrations
+
+5. Review Code:
+   ✓ Check customs/models.py (database structure)
+   ✓ Review customs/views.py (API endpoints)
+   ✓ Study customs/ml/ (ML models)
+   ✓ Read sql/triggers_and_constraints.sql (database rules)
+
+
+================================================================================
+                    SUCCESS CHECKLIST
+================================================================================
+
+After following all steps, you should have:
+
+✓ Docker containers running (4 services)
+✓ Database migrations applied
+✓ HS codes populated
+✓ Admin user created
+✓ ML models trained
+✓ Admin panel accessible at http://localhost:8000/admin
+✓ Can login with admin credentials
+✓ See Django admin dashboard
+✓ Can view Shipments, Declarations, etc.
+
+If all these are done, you're ready to use the system! 🎉
+
+
+================================================================================
+                    GETTING HELP
+================================================================================
+
+If something goes wrong:
+
+1. Check the logs:
+   docker-compose logs -f web
+
+2. Try these fixes in order:
+   docker-compose restart web
+   docker-compose restart db
+   docker-compose down -v && docker-compose up --build
+
+3. Search the main README:
+   Open README.md in your project folder
+
+4. Check docs/ER_DIAGRAM.md for database structure
+
+5. Review the full installation guide:
+   Customs_Clearance_Engine_Installation_Guide.txt
+
+
+================================================================================
+                    IMPORTANT NOTES
+================================================================================
+
+• Keep the docker-compose terminal window open (it shows live logs)
+• Use a new terminal for commands (don't close docker-compose window)
+• For database work, password is in .env file (customs_user / secure_password_123)
+• Secret key in .env should be changed before production
+• Containers persist data in volumes - data survives restarts
+• Use docker-compose down -v to completely delete all data
+
+
+================================================================================
+                        YOU'RE ALL SET!
+================================================================================
+
+You have successfully installed and configured the Customs Clearance Engine!
+
+Next, login to http://localhost:8000/admin and start creating shipments.
+
+Questions? Review the full installation guide or check the docs/ folder.
+
+Enjoy! 🚀
+

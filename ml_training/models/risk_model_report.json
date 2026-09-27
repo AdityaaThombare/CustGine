@@ -1,0 +1,13 @@
+{
+  "roc_auc_vs_synthetic_labels": 0.8062562978803921,
+  "n_training_rows": 3000,
+  "contamination_param": 0.12,
+  "feature_names": [
+    "declared_value_inr",
+    "quantity",
+    "unit_price",
+    "value_deviation_ratio",
+    "origin_country_risk",
+    "importer_prior_flagged_count"
+  ]
+}

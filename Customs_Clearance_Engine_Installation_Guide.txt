@@ -1,0 +1,713 @@
+================================================================================
+        CUSTOMS CLEARANCE ENGINE - INSTALLATION & SETUP GUIDE
+================================================================================
+
+PROJECT OVERVIEW:
+═════════════════
+
+This is a Django-based AI-integrated customs clearance system with:
+• PostgreSQL database with triggers and audit logging
+• Risk scoring using Isolation Forest (ML)
+• HS-code classification with Naive Bayes
+• Clearance time prediction with Random Forest
+• Docker-based deployment (Django + Postgres + Redis + Celery)
+• REST API with Django REST Framework
+• Role-Based Access Control (RBAC)
+• JWT authentication
+
+Technology Stack:
+   Backend: Django + Django REST Framework
+   Database: PostgreSQL
+   ML/AI: scikit-learn, TF-IDF
+   Task Queue: Celery + Redis
+   Containerization: Docker + Docker Compose
+   Web Server: Nginx
+   Authentication: JWT
+
+
+================================================================================
+                  INSTALLATION STEPS (LOCAL DEVELOPMENT)
+================================================================================
+
+STEP 1: PREREQUISITES
+══════════════════════
+
+Ensure you have installed:
+   ✓ Python 3.8+ (check: python --version)
+   ✓ Docker & Docker Compose (check: docker --version, docker-compose --version)
+   ✓ Git (check: git --version)
+   ✓ PostgreSQL client tools (optional, for direct DB access)
+
+Installation on Different OS:
+
+Windows:
+   • Download Docker Desktop from https://www.docker.com/products/docker-desktop
+   • Install WSL 2 (Windows Subsystem for Linux 2)
+   • Download Python from https://www.python.org/downloads/
+   • Add Python to PATH during installation
+
+macOS:
+   • Install Homebrew: /bin/bash -c "$(curl -fsSL ...)"
+   • brew install python docker docker-compose
+   • Download Docker Desktop from https://www.docker.com/products/docker-desktop
+
+Linux (Ubuntu/Debian):
+   sudo apt update
+   sudo apt install -y python3 python3-pip docker.io docker-compose postgresql-client
+
+
+STEP 2: EXTRACT THE PROJECT
+════════════════════════════
+
+Extract the customs_clearance_engine.zip file to a working directory:
+
+   unzip 1788149857171_customs_clearance_engine.zip
+   cd customs_clearance_engine
+
+Or clone from repository (if available):
+
+   git clone <repository-url>
+   cd customs_clearance_engine
+
+
+STEP 3: CONFIGURE ENVIRONMENT VARIABLES
+════════════════════════════════════════
+
+Copy the example environment file:
+
+   cp .env.example .env
+
+Edit .env with your configuration:
+
+   # .env file contents
+   DEBUG=True
+   SECRET_KEY=your-secret-key-here-change-this-in-production
+   ALLOWED_HOSTS=localhost,127.0.0.1
+   
+   # Database
+   DB_ENGINE=django.db.backends.postgresql
+   DB_NAME=customs_db
+   DB_USER=customs_user
+   DB_PASSWORD=secure_password_123
+   DB_HOST=db  # when using docker-compose, use 'db' service name
+   DB_PORT=5432
+   
+   # Redis (for Celery)
+   REDIS_URL=redis://redis:6379/0
+   
+   # Email (optional)
+   EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+   EMAIL_HOST=smtp.gmail.com
+   EMAIL_PORT=587
+   EMAIL_USE_TLS=True
+   EMAIL_HOST_USER=your-email@gmail.com
+   EMAIL_HOST_PASSWORD=your-app-password
+   
+   # AWS S3 (optional, for document storage)
+   AWS_ACCESS_KEY_ID=your-aws-key
+   AWS_SECRET_ACCESS_KEY=your-aws-secret
+   AWS_STORAGE_BUCKET_NAME=customs-docs
+
+
+STEP 4: BUILD AND START DOCKER CONTAINERS
+═══════════════════════════════════════════
+
+Build the Docker image:
+
+   docker-compose build
+
+Start all services (Django web server, PostgreSQL, Redis, Celery):
+
+   docker-compose up -d
+
+Check that containers are running:
+
+   docker-compose ps
+   
+   Expected output should show these running services:
+   • customs_clearance_engine_web_1 (Django app)
+   • customs_clearance_engine_db_1 (PostgreSQL)
+   • customs_clearance_engine_redis_1 (Redis)
+   • customs_clearance_engine_celery_1 (Celery worker)
+
+View logs:
+
+   docker-compose logs -f web     # Follow Django logs
+   docker-compose logs -f db      # Database logs
+   docker-compose logs -f celery  # Celery logs
+
+
+STEP 5: DATABASE SETUP
+══════════════════════
+
+Run Django migrations to create database tables:
+
+   docker-compose exec web python manage.py migrate
+
+This creates all necessary tables based on Django models.
+
+Seed HS codes (Indian Customs Tariff codes):
+
+   docker-compose exec web python manage.py seed_hscodes
+
+This populates the HSCode table with standard trade classification codes.
+
+Apply database triggers and constraints:
+
+   docker-compose exec web python manage.py shell << EOF
+   import os
+   with open('sql/triggers_and_constraints.sql', 'r') as f:
+       sql_content = f.read()
+   from django.db import connection
+   with connection.cursor() as cursor:
+       cursor.execute(sql_content)
+   print("Triggers and constraints applied successfully!")
+   EOF
+
+Or alternatively using psql:
+
+   docker-compose exec db psql -U customs_user -d customs_db < sql/triggers_and_constraints.sql
+
+
+STEP 6: CREATE SUPERUSER (ADMIN ACCOUNT)
+═════════════════════════════════════════
+
+Create an admin user for Django admin panel:
+
+   docker-compose exec web python manage.py createsuperuser
+
+Follow the prompts:
+   • Username: admin
+   • Email: admin@example.com
+   • Password: (enter secure password)
+
+
+STEP 7: TRAIN ML MODELS (ONE-TIME SETUP)
+═════════════════════════════════════════
+
+The ML models are already trained and included in the project, but if you
+want to retrain them with new data:
+
+Generate synthetic training data:
+
+   docker-compose exec web python ml_training/generate_synthetic_data.py
+
+This creates synthetic_shipments.csv in ml_training/data/
+
+Train risk model (Isolation Forest):
+
+   docker-compose exec web python ml_training/train_risk_model.py
+
+Train clearance time predictor (Random Forest):
+
+   docker-compose exec web python ml_training/train_clearance_model.py
+
+Train HS code classifier (TF-IDF + Naive Bayes):
+
+   docker-compose exec web python ml_training/train_hs_classifier.py
+
+The trained models are automatically saved to customs/ml/artifacts/ which
+is mounted as a Docker volume, persisting across container restarts.
+
+
+================================================================================
+                    ACCESSING THE APPLICATION
+================================================================================
+
+After successful setup, access the application at:
+
+1. Django Admin Panel (Web UI):
+   URL: http://localhost:8000/admin
+   Username: admin
+   Password: (the one you created)
+   
+   Features:
+   • Manage shipments, declarations, inspections
+   • View audit logs
+   • Create/manage users and roles
+
+2. REST API Root:
+   URL: http://localhost:8000/api/
+   Provides endpoints for:
+   • POST /api/shipments/ - Create new shipment
+   • GET /api/shipments/ - List all shipments
+   • GET /api/shipments/{id}/ - Get specific shipment details
+   • POST /api/declarations/ - Create declaration
+   • POST /api/inspections/ - Record inspection result
+   • POST /api/payments/ - Record payment
+   • And more...
+
+3. API Documentation (if Swagger is enabled):
+   URL: http://localhost:8000/api/docs/
+
+4. PostgreSQL Database:
+   Host: localhost
+   Port: 5432
+   Database: customs_db
+   Username: customs_user
+   Password: (from .env file)
+   
+   Connect using:
+   psql -h localhost -U customs_user -d customs_db
+
+5. Redis Cache:
+   URL: redis://localhost:6379
+   For monitoring, use redis-cli:
+   docker-compose exec redis redis-cli
+
+
+================================================================================
+                        COMMON OPERATIONS
+================================================================================
+
+VIEWING APPLICATION LOGS:
+═════════════════════════
+
+Django application logs:
+   docker-compose logs -f web --tail=100
+
+Database logs:
+   docker-compose logs -f db
+
+Celery worker logs:
+   docker-compose logs -f celery
+
+All services logs:
+   docker-compose logs -f
+
+
+STOPPING THE APPLICATION:
+══════════════════════════
+
+Stop all containers:
+   docker-compose down
+
+Stop and remove all volumes (WARNING: This deletes database):
+   docker-compose down -v
+
+
+RESTARTING THE APPLICATION:
+════════════════════════════
+
+Restart all services:
+   docker-compose restart
+
+Restart specific service:
+   docker-compose restart web
+
+
+DATABASE ACCESS:
+═════════════════
+
+Access PostgreSQL directly:
+   docker-compose exec db psql -U customs_user -d customs_db
+
+Useful SQL queries:
+   # List all shipments
+   SELECT * FROM customs_shipment;
+   
+   # View audit log
+   SELECT * FROM audit_log ORDER BY timestamp DESC LIMIT 20;
+   
+   # Check workflow status distribution
+   SELECT status, COUNT(*) FROM customs_shipment GROUP BY status;
+
+
+MONITORING CELERY TASKS:
+═════════════════════════
+
+View Celery tasks using Flower (web UI):
+   docker-compose exec celery celery --broker=redis://redis:6379 flower
+
+Access at: http://localhost:5555
+
+Or check task queue directly:
+   docker-compose exec redis redis-cli
+   > KEYS *  # List all keys
+   > LLEN celery  # Length of task queue
+
+
+RUNNING CUSTOM MANAGEMENT COMMANDS:
+═════════════════════════════════════
+
+Create additional test data:
+   docker-compose exec web python manage.py shell
+
+Reset database (WARNING: Deletes all data):
+   docker-compose exec web python manage.py flush
+
+Run tests:
+   docker-compose exec web python manage.py test customs/
+
+
+================================================================================
+                    TESTING THE APPLICATION
+================================================================================
+
+MANUAL API TESTING:
+═══════════════════
+
+Using cURL:
+
+1. Get authentication token:
+   curl -X POST http://localhost:8000/api/token/ \
+     -H "Content-Type: application/json" \
+     -d '{"username":"admin","password":"your-password"}'
+
+2. Create a shipment:
+   curl -X POST http://localhost:8000/api/shipments/ \
+     -H "Authorization: Bearer YOUR_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "tracking_number":"TRACK123",
+       "origin_country":"CN",
+       "destination":"Delhi",
+       "declared_value":50000,
+       "importer_iec":"1234567890ABCDE"
+     }'
+
+3. Get all shipments:
+   curl -X GET http://localhost:8000/api/shipments/ \
+     -H "Authorization: Bearer YOUR_TOKEN"
+
+Using Python requests library:
+
+   import requests
+   
+   # Login
+   response = requests.post(
+       'http://localhost:8000/api/token/',
+       json={"username":"admin","password":"your-password"}
+   )
+   token = response.json()['access']
+   
+   # Create shipment
+   headers = {'Authorization': f'Bearer {token}'}
+   shipment_data = {
+       'tracking_number': 'TRACK456',
+       'origin_country': 'US',
+       'destination': 'Mumbai',
+       'declared_value': 100000,
+       'importer_iec': '0987654321ZYXWV'
+   }
+   response = requests.post(
+       'http://localhost:8000/api/shipments/',
+       json=shipment_data,
+       headers=headers
+   )
+   print(response.json())
+
+
+AUTOMATED TESTING:
+═══════════════════
+
+Run all tests:
+   docker-compose exec web python manage.py test
+
+Run specific test module:
+   docker-compose exec web python manage.py test customs.tests
+
+Run tests with coverage:
+   docker-compose exec web coverage run --source='.' manage.py test
+   docker-compose exec web coverage report
+
+
+================================================================================
+                    PROJECT STRUCTURE & KEY FILES
+================================================================================
+
+customs_clearance_engine/
+├── customs_project/              # Django project configuration
+│   ├── settings.py              # All Django settings
+│   ├── urls.py                  # URL routing configuration
+│   ├── wsgi.py                  # Production WSGI application
+│   └── celery.py                # Celery configuration
+│
+├── customs/                      # Main Django application
+│   ├── models.py                # Database models (Shipment, Declaration, etc.)
+│   ├── views.py                 # ViewSets and Views
+│   ├── serializers.py           # DRF Serializers for API
+│   ├── admin.py                 # Django Admin configuration
+│   ├── urls.py                  # App-level URL routing
+│   ├── signals.py               # Django signals (ML triggers)
+│   ├── tasks.py                 # Celery async tasks
+│   ├── permissions.py           # Custom permission classes
+│   │
+│   ├── ml/                      # ML/AI integration
+│   │   ├── risk_model.py        # Risk scoring (Isolation Forest)
+│   │   ├── clearance_predictor.py  # ETA prediction (Random Forest)
+│   │   ├── hs_suggester.py      # HS code suggestion (TF-IDF + Naive Bayes)
+│   │   └── artifacts/           # Trained model files (.joblib)
+│   │
+│   └── management/commands/
+│       └── seed_hscodes.py      # Populate HS codes
+│
+├── ml_training/                 # Offline model training (run outside Django)
+│   ├── generate_synthetic_data.py      # Create synthetic training data
+│   ├── train_risk_model.py
+│   ├── train_clearance_model.py
+│   ├── train_hs_classifier.py
+│   ├── data/                    # Training datasets
+│   └── models/                  # Trained model artifacts
+│
+├── sql/
+│   └── triggers_and_constraints.sql  # Database-level business logic
+│
+├── docs/
+│   └── ER_DIAGRAM.md            # Database schema documentation
+│
+├── docker-compose.yml           # Docker services orchestration
+├── Dockerfile                   # Docker image definition
+├── requirements.txt             # Python dependencies
+├── .env.example                 # Environment variable template
+├── manage.py                    # Django management script
+└── README.md                    # Project documentation
+
+
+================================================================================
+                    DATABASE SCHEMA OVERVIEW
+================================================================================
+
+Main Tables:
+
+1. customs_shipment
+   - Core shipment record
+   - Fields: tracking_number, origin_country, destination, declared_value, status
+   - Workflow: FILED → UNDER_ASSESSMENT → INSPECTION_PENDING/DUTY_PENDING → ...
+
+2. customs_declaration
+   - Customs declaration for a shipment
+   - Fields: shipment (FK), hs_code (FK), quantity, unit_price
+
+3. hs_code
+   - Standard HS trade classification codes
+   - Indian Customs Tariff codes
+
+4. customs_inspection
+   - Inspection records for shipments
+   - Fields: shipment (FK), inspector, result (PASS/FAIL)
+
+5. customs_duty_assessment
+   - Duty calculation records
+   - Fields: shipment (FK), hs_code (FK), duty_amount, tax_rate
+
+6. customs_payment
+   - Payment records
+   - Fields: shipment (FK), amount, payment_method, status
+
+7. audit_log
+   - Append-only audit trail
+   - Records all changes to core tables
+   - Immutable at DB level (no UPDATE/DELETE)
+
+8. risk_assessment
+   - ML risk scores
+   - Fields: shipment (FK), risk_score, risk_category, recommendation
+
+9. customs_user
+   - Custom user model with RBAC
+   - Roles: Importer, Exporter, Officer, Inspector, Auditor, Admin
+
+
+================================================================================
+                    TROUBLESHOOTING
+================================================================================
+
+ISSUE 1: "Cannot connect to Docker daemon"
+───────────────────────────────────────────
+
+Solution:
+   • Make sure Docker daemon is running
+   • Windows: Launch Docker Desktop application
+   • Linux: sudo systemctl start docker
+   • macOS: Launch Docker Desktop
+
+
+ISSUE 2: "Port 5432 already in use"
+────────────────────────────────────
+
+Solution:
+   • Change port in docker-compose.yml
+   • Or stop the service using that port:
+     sudo lsof -i :5432 | grep LISTEN
+     kill -9 <PID>
+
+
+ISSUE 3: "Migrations not applied"
+──────────────────────────────────
+
+Solution:
+   docker-compose down -v  # Remove volumes
+   docker-compose up -d
+   docker-compose exec web python manage.py migrate
+
+
+ISSUE 4: "ML models not found"
+──────────────────────────────
+
+Solution:
+   • Ensure ml_training directory is not mounted as read-only
+   • Retrain models:
+     docker-compose exec web python ml_training/train_risk_model.py
+     docker-compose exec web python ml_training/train_clearance_model.py
+     docker-compose exec web python ml_training/train_hs_classifier.py
+
+
+ISSUE 5: "Celery tasks not processing"
+───────────────────────────────────────
+
+Solution:
+   • Check if Celery worker is running:
+     docker-compose logs celery
+   • Restart Celery:
+     docker-compose restart celery
+   • Check Redis connection:
+     docker-compose exec redis redis-cli ping
+
+
+ISSUE 6: "Database connection refused"
+───────────────────────────────────────
+
+Solution:
+   • Check .env file DATABASE settings
+   • Verify DB service is running:
+     docker-compose logs db
+   • Check PostgreSQL is initialized:
+     docker-compose exec db psql -U customs_user -l
+
+
+ISSUE 7: "Static files not loading (404 errors)"
+──────────────────────────────────────────────────
+
+Solution:
+   docker-compose exec web python manage.py collectstatic --noinput
+
+
+ISSUE 8: "Permission denied" when running Docker commands
+────────────────────────────────────────────────────────────
+
+Solution on Linux:
+   sudo usermod -aG docker $USER
+   newgrp docker
+
+
+================================================================================
+                    PRODUCTION DEPLOYMENT NOTES
+================================================================================
+
+Before deploying to production:
+
+1. Security Configuration:
+   • Set DEBUG=False in .env
+   • Set strong SECRET_KEY
+   • Update ALLOWED_HOSTS
+   • Use HTTPS_ONLY and secure cookies
+   • Use environment-specific settings
+
+2. Database:
+   • Use managed PostgreSQL service (AWS RDS, Azure Database, etc.)
+   • Enable automated backups
+   • Use strong DB password
+   • Restrict access to DB port
+
+3. ML Models:
+   • Retrain models with production data
+   • Version control model artifacts
+   • Implement model monitoring and retraining pipeline
+   • Log model predictions for audit
+
+4. Monitoring & Logging:
+   • Use centralized logging (ELK stack, CloudWatch, Datadog)
+   • Monitor API response times
+   • Track error rates
+   • Alert on failures
+
+5. Performance:
+   • Use CDN for static files
+   • Enable caching (Redis)
+   • Use Nginx reverse proxy
+   • Load balance multiple Django instances
+   • Use Read Replicas for database
+
+6. Compliance:
+   • Implement DPDP Act 2023 compliance
+   • Audit trail logging for all sensitive operations
+   • Data encryption at rest and in transit
+   • Regular security audits
+
+
+================================================================================
+                    NEXT STEPS
+================================================================================
+
+After successful installation:
+
+1. Explore Django Admin:
+   • Create test shipments
+   • View audit logs
+   • Manage users and roles
+
+2. Test REST API:
+   • Use Postman or cURL to test endpoints
+   • Review API documentation
+
+3. Study Database Schema:
+   • Review ER_DIAGRAM.md
+   • Understand triggers in sql/triggers_and_constraints.sql
+   • Analyze workflow state transitions
+
+4. Review ML Models:
+   • Check customs/ml/ for model implementations
+   • Understand risk scoring logic
+   • Review clearance time prediction
+
+5. Customize for Your Needs:
+   • Modify HS codes based on your tariff
+   • Adjust risk scoring parameters
+   • Create custom reports and views
+   • Integrate with external systems
+
+
+================================================================================
+                    SUPPORT & DOCUMENTATION
+================================================================================
+
+Documentation Files:
+   • README.md - Project overview
+   • docs/ER_DIAGRAM.md - Database schema details
+   • requirements.txt - Python dependencies list
+   • docker-compose.yml - Service configuration
+
+Useful Links:
+   • Django Documentation: https://docs.djangoproject.com/
+   • Django REST Framework: https://www.django-rest-framework.org/
+   • PostgreSQL Documentation: https://www.postgresql.org/docs/
+   • Docker Documentation: https://docs.docker.com/
+   • Celery Documentation: https://docs.celeryproject.org/
+
+Contact/Support:
+   • Check README.md for project author information
+   • Review GitHub issues if deployed from repository
+   • Check Django/DRF documentation for framework issues
+
+
+================================================================================
+                        END OF INSTALLATION GUIDE
+================================================================================
+
+Installation Status Checklist:
+
+✓ Docker and Python installed
+✓ Project extracted/cloned
+✓ .env file configured
+✓ Docker containers built and started
+✓ Database migrations applied
+✓ HS codes seeded
+✓ Superuser created
+✓ ML models trained/loaded
+✓ Application accessible at http://localhost:8000
+✓ Admin login working
+✓ API endpoints responding
+
+Congratulations! Your Customs Clearance Engine is ready to use!
+

@@ -1,0 +1,606 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}Customs Clearance Dashboard{% endblock %}
+
+{% block extrastyle %}
+<style>
+    .dashboard-container {
+        padding: 20px;
+        background-color: #f5f5f5;
+    }
+    
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 20px;
+        margin-bottom: 30px;
+    }
+    
+    .stat-card {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        border-left: 4px solid #417690;
+    }
+    
+    .stat-card h3 {
+        margin: 0;
+        font-size: 12px;
+        color: #666;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    
+    .stat-card .value {
+        font-size: 28px;
+        font-weight: bold;
+        color: #417690;
+        margin: 10px 0 0 0;
+    }
+    
+    .stat-card.success {
+        border-left-color: #28a745;
+    }
+    
+    .stat-card.success .value {
+        color: #28a745;
+    }
+    
+    .stat-card.warning {
+        border-left-color: #ffc107;
+    }
+    
+    .stat-card.warning .value {
+        color: #ffc107;
+    }
+    
+    .stat-card.danger {
+        border-left-color: #dc3545;
+    }
+    
+    .stat-card.danger .value {
+        color: #dc3545;
+    }
+    
+    .charts-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        gap: 20px;
+        margin-bottom: 30px;
+    }
+    
+    .chart-card {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .chart-card h3 {
+        margin: 0 0 15px 0;
+        font-size: 16px;
+        color: #333;
+    }
+    
+    .chart-container {
+        position: relative;
+        height: 300px;
+        width: 100%;
+    }
+    
+    .full-width-chart {
+        grid-column: 1 / -1;
+    }
+    
+    .chart-container canvas {
+        max-width: 100%;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <h1>Customs Clearance Engine Dashboard</h1>
+    <p>Real-time overview of shipments, risk assessment, and clearance metrics</p>
+    
+    <!-- Statistics Cards -->
+    <div class="stats-grid">
+        <div class="stat-card success">
+            <h3>Total Shipments</h3>
+            <div class="value">{{ total_shipments }}</div>
+        </div>
+        
+        <div class="stat-card success">
+            <h3>Cleared Shipments</h3>
+            <div class="value">{{ cleared_shipments }}</div>
+        </div>
+        
+        <div class="stat-card warning">
+            <h3>Pending Shipments</h3>
+            <div class="value">{{ pending_shipments }}</div>
+        </div>
+        
+        <div class="stat-card">
+            <h3>Clearance Rate</h3>
+            <div class="value">{{ clearance_rate }}</div>
+        </div>
+        
+        <div class="stat-card">
+            <h3>Total Declared Value</h3>
+            <div class="value">₹{{ total_value }}</div>
+        </div>
+        
+        <div class="stat-card">
+            <h3>Total Duty Collected</h3>
+            <div class="value">₹{{ total_duty }}</div>
+        </div>
+    </div>
+    
+    <!-- Actions Bar -->
+    <div class="actions-bar" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+        <h2 style="margin:0; font-size: 1.2rem; color: #417690;">Quick Actions</h2>
+        <button id="btnOpenShipmentModal" style="background-color: #28a745; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 14px;">+ File New Shipment</button>
+    </div>
+
+    <!-- Add Shipment Modal -->
+    <div id="shipmentModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.5);">
+        <div style="background-color: #fff; margin: 5% auto; padding: 25px; border-radius: 8px; width: 60%; max-width: 700px; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; padding-bottom: 15px; margin-bottom: 20px;">
+                <h2 style="margin: 0; color: #333;">File New Shipment & Declaration</h2>
+                <span id="btnCloseModal" style="color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer;">&times;</span>
+            </div>
+            
+            <form id="newShipmentForm">
+                <!-- CSRF Token setup for Fetch API (we'll read it from cookies in JS) -->
+                
+                <h3 style="font-size: 14px; color: #666; margin-bottom: 15px; border-bottom: 1px dashed #eee; padding-bottom: 5px;">1. Shipment Details</h3>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Direction</label>
+                        <select name="direction" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                            <option value="IMPORT">Import</option>
+                            <option value="EXPORT">Export</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Carrier Name</label>
+                        <input type="text" name="carrier_name" required placeholder="e.g. Maersk, FedEx" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Port of Entry/Exit</label>
+                        <input type="text" name="port_of_entry" required placeholder="e.g. JNPT Nhava Sheva" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Origin/Destination Country</label>
+                        <input type="text" name="origin_country" required placeholder="e.g. United States" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                    </div>
+                </div>
+
+                <h3 style="font-size: 14px; color: #666; margin-bottom: 15px; border-bottom: 1px dashed #eee; padding-bottom: 5px;">2. Declaration (Commodity Line)</h3>
+                
+                <div style="margin-bottom: 15px;">
+                    <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Product Description</label>
+                    <textarea name="product_description" id="productDesc" required rows="2" placeholder="Detailed description of goods..." style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;"></textarea>
+                </div>
+
+                <div style="display: flex; gap: 10px; margin-bottom: 15px; align-items: end;">
+                    <div style="flex-grow: 1;">
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">HS Code (Tariff)</label>
+                        <input type="text" name="hs_code" id="hsCode" required placeholder="e.g. 85171200" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                    </div>
+                    <button type="button" id="btnSuggestHSCode" style="background-color: #17a2b8; color: white; border: none; padding: 9px 15px; border-radius: 4px; cursor: pointer; font-size: 13px;">Suggest via AI</button>
+                </div>
+                <div id="aiSuggestionAlert" style="display: none; padding: 10px; background-color: #d1ecf1; color: #0c5460; border-radius: 4px; font-size: 12px; margin-bottom: 15px;"></div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 25px;">
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Declared Value (INR)</label>
+                        <input type="number" step="0.01" name="declared_value_inr" required placeholder="0.00" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Quantity</label>
+                        <input type="number" step="0.001" name="quantity" required placeholder="0.000" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold; font-size: 12px;">Unit</label>
+                        <input type="text" name="unit" required placeholder="e.g. kg, units" value="units" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #ddd; padding-top: 15px;">
+                    <button type="button" id="btnCancelShipment" style="background-color: #f8f9fa; color: #333; border: 1px solid #ccc; padding: 10px 20px; border-radius: 4px; cursor: pointer;">Cancel</button>
+                    <button type="submit" id="btnSubmitShipment" style="background-color: #417690; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold;">Submit Filing</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Charts -->
+    <div class="charts-grid">
+        <!-- Shipment Status Distribution (Donut Chart) -->
+        <div class="chart-card">
+            <h3>Shipment Status Distribution</h3>
+            <div class="chart-container">
+                <canvas id="statusChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- Risk Category Distribution (Donut Chart) -->
+        <div class="chart-card">
+            <h3>Risk Category Distribution</h3>
+            <div class="chart-container">
+                <canvas id="riskChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- Inspection Results (Pie Chart) -->
+        <div class="chart-card">
+            <h3>Inspection Results</h3>
+            <div class="chart-container">
+                <canvas id="inspectionChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- Payment Status (Bar Chart) -->
+        <div class="chart-card">
+            <h3>Payment Status Breakdown</h3>
+            <div class="chart-container">
+                <canvas id="paymentChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- Shipments over Time (Line Chart) - Full Width -->
+        <div class="chart-card full-width-chart">
+            <h3>Shipment Activity (Last 30 Days)</h3>
+            <div class="chart-container" style="height: 250px;">
+                <canvas id="timelineChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- Top Origin Countries (Bar Chart) - Full Width -->
+        <div class="chart-card full-width-chart">
+            <h3>Top Origin Countries</h3>
+            <div class="chart-container" style="height: 250px;">
+                <canvas id="countriesChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart.js Library -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+
+<script>
+    // Color schemes for charts
+    const colors = {
+        blue: '#417690',
+        green: '#28a745',
+        red: '#dc3545',
+        yellow: '#ffc107',
+        purple: '#6f42c1',
+        orange: '#fd7e14',
+        teal: '#20c997',
+        pink: '#e83e8c',
+    };
+    
+    const colorArray = [
+        colors.blue,
+        colors.green,
+        colors.red,
+        colors.yellow,
+        colors.purple,
+        colors.orange,
+        colors.teal,
+        colors.pink,
+    ];
+    
+    // Status Chart (Donut)
+    const statusCtx = document.getElementById('statusChart').getContext('2d');
+    new Chart(statusCtx, {
+        type: 'doughnut',
+        data: {
+            labels: {{ status_labels|safe }},
+            datasets: [{
+                data: {{ status_counts|safe }},
+                backgroundColor: colorArray,
+                borderColor: '#fff',
+                borderWidth: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                }
+            }
+        }
+    });
+    
+    // Risk Chart (Donut)
+    const riskCtx = document.getElementById('riskChart').getContext('2d');
+    new Chart(riskCtx, {
+        type: 'doughnut',
+        data: {
+            labels: {{ risk_labels|safe }},
+            datasets: [{
+                data: {{ risk_counts|safe }},
+                backgroundColor: [colors.green, colors.yellow, colors.red],
+                borderColor: '#fff',
+                borderWidth: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                }
+            }
+        }
+    });
+    
+    // Inspection Chart (Pie)
+    const inspectionCtx = document.getElementById('inspectionChart').getContext('2d');
+    new Chart(inspectionCtx, {
+        type: 'pie',
+        data: {
+            labels: {{ inspection_labels|safe }},
+            datasets: [{
+                data: {{ inspection_counts|safe }},
+                backgroundColor: [colors.green, colors.red],
+                borderColor: '#fff',
+                borderWidth: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                }
+            }
+        }
+    });
+    
+    // Payment Chart (Bar)
+    const paymentCtx = document.getElementById('paymentChart').getContext('2d');
+    new Chart(paymentCtx, {
+        type: 'bar',
+        data: {
+            labels: {{ payment_labels|safe }},
+            datasets: [{
+                label: 'Amount (₹)',
+                data: {{ payment_counts|safe }},
+                backgroundColor: colors.blue,
+                borderColor: colors.blue,
+                borderWidth: 1,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: 'y',
+            plugins: {
+                legend: {
+                    display: true,
+                }
+            },
+            scales: {
+                x: {
+                    beginAtZero: true,
+                }
+            }
+        }
+    });
+    
+    // Timeline Chart (Line)
+    const timelineCtx = document.getElementById('timelineChart').getContext('2d');
+    new Chart(timelineCtx, {
+        type: 'line',
+        data: {
+            labels: {{ daily_dates|safe }},
+            datasets: [{
+                label: 'Shipments Created',
+                data: {{ daily_shipments|safe }},
+                borderColor: colors.blue,
+                backgroundColor: 'rgba(65, 118, 144, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                pointBackgroundColor: colors.blue,
+                pointBorderColor: '#fff',
+                pointBorderWidth: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: true,
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                }
+            }
+        }
+    });
+    
+    // Countries Chart (Bar)
+    const countriesCtx = document.getElementById('countriesChart').getContext('2d');
+    new Chart(countriesCtx, {
+        type: 'bar',
+        data: {
+            labels: {{ country_labels|safe }},
+            datasets: [{
+                label: 'Number of Shipments',
+                data: {{ country_counts|safe }},
+                backgroundColor: colors.teal,
+                borderColor: colors.teal,
+                borderWidth: 1,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: true,
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                }
+            }
+        }
+    });
+    // Modal Logic
+    const modal = document.getElementById('shipmentModal');
+    const btnOpen = document.getElementById('btnOpenShipmentModal');
+    const btnClose = document.getElementById('btnCloseModal');
+    const btnCancel = document.getElementById('btnCancelShipment');
+
+    btnOpen.onclick = () => modal.style.display = "block";
+    btnClose.onclick = () => modal.style.display = "none";
+    btnCancel.onclick = () => modal.style.display = "none";
+    window.onclick = (e) => { if (e.target == modal) modal.style.display = "none"; }
+
+    // CSRF Helper
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    // AI HS Code Suggestion Logic
+    document.getElementById('btnSuggestHSCode').addEventListener('click', async () => {
+        const desc = document.getElementById('productDesc').value;
+        const alertBox = document.getElementById('aiSuggestionAlert');
+        const hsInput = document.getElementById('hsCode');
+        
+        if (!desc.trim()) {
+            alertBox.style.display = "block";
+            alertBox.innerHTML = "Please enter a product description first.";
+            alertBox.style.backgroundColor = "#f8d7da";
+            alertBox.style.color = "#721c24";
+            return;
+        }
+
+        const btn = document.getElementById('btnSuggestHSCode');
+        const origText = btn.innerHTML;
+        btn.innerHTML = "Processing...";
+        btn.disabled = true;
+
+        try {
+            const res = await fetch('/api/ml/suggest_hs_code/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({ product_description: desc })
+            });
+            const data = await res.json();
+            
+            if (data && data.length > 0) {
+                // Pick best match
+                const best = data[0];
+                hsInput.value = best.hs_code;
+                alertBox.style.display = "block";
+                alertBox.style.backgroundColor = "#d1ecf1";
+                alertBox.style.color = "#0c5460";
+                alertBox.innerHTML = `<strong>AI Suggestion Applied:</strong> ${best.hs_code} - ${best.description} (Confidence: ${(best.confidence * 100).toFixed(1)}%)`;
+            } else {
+                throw new Error("No suggestions found.");
+            }
+        } catch (e) {
+            alertBox.style.display = "block";
+            alertBox.innerHTML = "Could not fetch AI suggestion. Make sure ML endpoint is running.";
+            alertBox.style.backgroundColor = "#f8d7da";
+            alertBox.style.color = "#721c24";
+        } finally {
+            btn.innerHTML = origText;
+            btn.disabled = false;
+        }
+    });
+
+    // Form Submission Logic
+    document.getElementById('newShipmentForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btnSubmitShipment');
+        btn.disabled = true;
+        btn.innerHTML = "Submitting...";
+        
+        const fd = new FormData(e.target);
+        
+        try {
+            // 1. Create Shipment
+            const shipRes = await fetch('/api/shipments/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    direction: fd.get('direction'),
+                    carrier_name: fd.get('carrier_name'),
+                    port_of_entry: fd.get('port_of_entry'),
+                    origin_country: fd.get('origin_country')
+                })
+            });
+            
+            if (!shipRes.ok) throw new Error("Failed to create shipment. " + await shipRes.text());
+            const shipmentData = await shipRes.json();
+            
+            // 2. Create Declaration linked to Shipment
+            const declRes = await fetch('/api/declarations/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    shipment: shipmentData.id,
+                    hs_code: fd.get('hs_code'),
+                    product_description: fd.get('product_description'),
+                    declared_value_inr: fd.get('declared_value_inr'),
+                    quantity: fd.get('quantity'),
+                    unit: fd.get('unit')
+                })
+            });
+            
+            if (!declRes.ok) throw new Error("Failed to create declaration. Check if HS Code is valid. " + await declRes.text());
+            
+            // Success
+            alert("Shipment and Declaration successfully filed!");
+            window.location.reload();
+            
+        } catch(error) {
+            alert("Error: " + error.message);
+            console.error(error);
+            btn.disabled = false;
+            btn.innerHTML = "Submit Filing";
+        }
+    });
+</script>
+{% endblock %}

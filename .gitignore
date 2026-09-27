@@ -1,0 +1,29 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+db.sqlite3
+staticfiles/
+*.log
+
+# Node & Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+.vite/
+
+# Python Virtual Environments
+.venv/
+venv/
+env/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Trained model artifacts are intentionally NOT ignored here — this repo
+# ships pre-trained demo artifacts in customs/ml/artifacts/ so the app works
+# out of the box. If you retrain, just overwrite them in place.
