@@ -1,0 +1,10 @@
+{% extends "portal/auth/auth_base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<h1>{{ title }}</h1>{% if hint %}<p class="muted">{{ hint }}</p>{% endif %}
+{% if validlink == False %}<div class="callout bad">This link is invalid or has expired. <a href="{% url 'portal:password_reset' %}">Request a new one</a>.</div>{% else %}
+<form method="post" novalidate>{% csrf_token %}{{ form.non_field_errors }}
+  {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text|safe }}</span>{% endif %}{{ f.errors }}</div>{% endfor %}
+  <button class="btn primary" type="submit">Continue</button> <a class="btn" href="{% url 'portal:home' %}">Cancel</a>
+</form>{% endif %}
+{% endblock %}

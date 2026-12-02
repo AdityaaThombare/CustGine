@@ -1,0 +1,40 @@
+{% extends "portal/base.html" %}{% load portal_tags %}
+{% block title %}{{ cfg.new_label }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ cfg.new_label }}</h1><p class="muted">Step 1 of 2: shipment and commodity declaration. Step 2: upload supporting documents on the next page.</p></div></div>
+<form id="filing-form" method="post" novalidate data-suggest-url="{% url 'portal:api_hs_suggest' %}" data-search-url="{% url 'portal:api_hs_search' %}" data-duty-url="{% url 'portal:api_duty_preview' %}">{% csrf_token %}
+{% if header.non_field_errors %}<div class="callout bad" role="alert">{{ header.non_field_errors }}</div>{% endif %}
+<section class="card"><h2>Shipment details</h2><div class="grid g3">
+{% for f in header %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}
+</div></section>
+<section class="card"><h2>Commodity lines</h2>
+<p class="muted small">Describe the goods and we will suggest HS codes. Suggestions come from a statistical model trained on simulated data: choose one only if it matches, or search the tariff. The customs officer makes the final classification.</p>
+{{ lines.management_form }}{{ lines.non_form_errors }}
+<div id="line-rows">
+{% for f in lines %}
+<div class="line-row card" style="background:var(--surface-2)">
+  <div class="grid g2">
+    <div class="field"><label for="{{ f.product_description.id_for_label }}">Product description</label><input type="text" name="{{ f.product_description.html_name }}" id="{{ f.product_description.id_for_label }}" data-f="desc" maxlength="500" value="{{ f.product_description.value|default:'' }}" required>{{ f.product_description.errors }}
+      <div data-f="suggestions" aria-live="polite"></div></div>
+    <div class="field"><label for="{{ f.hs_code.id_for_label }}">HS code</label><input type="text" name="{{ f.hs_code.html_name }}" id="{{ f.hs_code.id_for_label }}" data-f="hs" inputmode="numeric" maxlength="10" value="{{ f.hs_code.value|default:'' }}" required>{{ f.hs_code.errors }}</div>
+    <div class="field"><label for="{{ f.declared_value_inr.id_for_label }}">Declared value (INR)</label><input type="number" step="0.01" min="0" name="{{ f.declared_value_inr.html_name }}" id="{{ f.declared_value_inr.id_for_label }}" data-f="value" value="{{ f.declared_value_inr.value|default:'' }}" required>{{ f.declared_value_inr.errors }}</div>
+    <div class="grid g2"><div class="field"><label for="{{ f.quantity.id_for_label }}">Quantity</label><input type="number" step="0.001" min="0.001" name="{{ f.quantity.html_name }}" id="{{ f.quantity.id_for_label }}" value="{{ f.quantity.value|default:'' }}" required>{{ f.quantity.errors }}</div>
+    <div class="field"><label for="{{ f.unit.id_for_label }}">Unit</label><input type="text" name="{{ f.unit.html_name }}" id="{{ f.unit.id_for_label }}" value="{{ f.unit.value|default:'units' }}">{{ f.unit.errors }}</div></div>
+  </div>
+  <p class="small muted" data-f="duty"></p>
+</div>
+{% endfor %}
+</div>
+<button class="btn" type="button" id="add-line">+ Add another line</button>
+<template id="line-template"><div class="line-row card" style="background:var(--surface-2)"><div class="grid g2">
+  <div class="field"><label>Product description</label><input type="text" name="lines-__prefix__-product_description" data-f="desc" maxlength="500" required><div data-f="suggestions" aria-live="polite"></div></div>
+  <div class="field"><label>HS code</label><input type="text" name="lines-__prefix__-hs_code" data-f="hs" inputmode="numeric" maxlength="10" required></div>
+  <div class="field"><label>Declared value (INR)</label><input type="number" step="0.01" min="0" name="lines-__prefix__-declared_value_inr" data-f="value" required></div>
+  <div class="grid g2"><div class="field"><label>Quantity</label><input type="number" step="0.001" min="0.001" name="lines-__prefix__-quantity" required></div><div class="field"><label>Unit</label><input type="text" name="lines-__prefix__-unit" value="units"></div></div>
+</div><p class="small muted" data-f="duty"></p></div></template>
+</section>
+<section class="card"><h2>Search the tariff</h2><div class="field"><label for="tariff-search">HS code or words</label><input id="tariff-search" type="search" placeholder="e.g. 8471 or laptop"></div><ul id="tariff-results" class="small"></ul></section>
+<section class="card"><h2>Documents you will need</h2><ul>{% for t, r in required %}<li><strong>{{ t.label }}</strong> - {{ r }}</li>{% endfor %}</ul><p class="small muted">Restricted goods also need a permit/licence.</p></section>
+<button class="btn primary" type="submit">File {{ cfg.noun }} shipment</button>
+</form>
+{% endblock %}

@@ -1,6 +1,6 @@
 import { RISK_HIGH_THRESHOLD, RISK_MEDIUM_THRESHOLD } from '../lib/chartConfig'
 import React from 'react'
-import { Ship, CheckCircle, Clock, AlertTriangle, TrendingUp, Package, ExternalLink } from 'lucide-react'
+import { Ship, CheckCircle, Clock, AlertTriangle, TrendingUp, Package, ExternalLink, Play, Pause, Square, Activity } from 'lucide-react'
 import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import KPICard from '../components/ui/KPICard'
 import StatusBadge from '../components/ui/StatusBadge'
@@ -10,6 +10,91 @@ import { useShipmentStats, useRiskStats, usePaymentStats, usePerformanceMetrics 
 import { useShipments } from '../api/shipments'
 import { Link } from 'react-router-dom'
 import { CHART_COLORS, tooltipStyle, RISK_COLORS } from '../lib/chartConfig'
+import { useProfile } from '../api/profile'
+import { useControlUsageDemo, useStartUsageDemo, useUsageDemo } from '../api/usageDemo'
+
+function UsageDemoPanel() {
+  const profile = useProfile()
+  const query = useUsageDemo()
+  const start = useStartUsageDemo()
+  const control = useControlUsageDemo()
+  const session = query.data?.session
+  const active = session?.status === 'RUNNING' || session?.status === 'PAUSED'
+  const percent = Math.min(100, ((session?.elapsed_seconds || 0) / 50) * 100)
+  const error = start.error?.response?.data?.detail || control.error?.response?.data?.detail
+  const tabLinks = { Shipments: '/shipments' }
+  if (['CUSTOMS_OFFICER', 'DRI_ANALYST', 'ADMIN'].includes(profile.data?.role) || profile.data?.is_superuser) {
+    tabLinks['ML Logs'] = '/ml-logs'
+    tabLinks.Analytics = '/analytics'
+  }
+
+  return (
+    <section className="card usage-demo-panel" aria-labelledby="usage-demo-title">
+      <div className="usage-demo-heading">
+        <div className="usage-demo-mark"><Activity size={19} aria-hidden="true" /></div>
+        <div className="usage-demo-title-wrap">
+          <h2 id="usage-demo-title">50-second live usage demo</h2>
+          <p>Watch five non-admin roles add, edit and remove demo data, then complete real shipment, review, inspection and payment workflows.</p>
+        </div>
+        <span className={`usage-demo-status status-${(session?.status || 'READY').toLowerCase()}`}>
+          {session?.status || 'READY'}
+        </span>
+      </div>
+
+      <div className="usage-demo-start-row">
+        <button className="btn btn-primary" type="button" aria-label="Start analysis" onClick={() => start.mutate()} disabled={start.isPending || active}>
+          <Play size={16} aria-hidden="true" /> Start analysis
+        </button>
+        <span className="text-sm text-muted">
+          {active ? 'A live analysis is already running.' : 'Saves role-based demo changes in the database. Payments are sandbox only.'}
+        </span>
+      </div>
+
+      {session && (
+        <>
+          <div className="usage-demo-progress-row">
+            <div className="usage-demo-progress" role="progressbar" aria-label="Demo progress" aria-valuemin={0} aria-valuemax={50} aria-valuenow={Math.floor(session.elapsed_seconds || 0)}>
+              <span style={{ width: `${percent}%` }} />
+            </div>
+            <span className="usage-demo-time">{Math.floor(session.elapsed_seconds || 0)}s / 50s</span>
+          </div>
+          <div className="usage-demo-actors" aria-label="Simulated user roles">
+            {Object.entries(session.actors || {}).map(([role, name]) => <span key={role}>{name}</span>)}
+          </div>
+          {active && <p className="usage-demo-next">{session.status === 'PAUSED' ? 'Paused. Resume to continue.' : `Next: ${session.next_task || 'Updating the workflow…'}`}</p>}
+          {session.is_owner && active && (
+            <div className="usage-demo-controls">
+              {session.status === 'PAUSED' ? (
+                <button className="btn btn-secondary" type="button" onClick={() => control.mutate('resume')} disabled={control.isPending}><Play size={15} /> Resume</button>
+              ) : (
+                <button className="btn btn-secondary" type="button" onClick={() => control.mutate('pause')} disabled={control.isPending}><Pause size={15} /> Pause</button>
+              )}
+              <button className="btn btn-ghost" type="button" onClick={() => control.mutate('stop')} disabled={control.isPending}><Square size={14} /> Stop</button>
+            </div>
+          )}
+          {!session.is_owner && active && <p className="text-xs text-muted">Another signed-in user started this run. You can watch its live progress.</p>}
+
+          {error && <p className="usage-demo-error" role="alert">{error}</p>}
+          {session.error && <p className="usage-demo-error" role="alert">Demo stopped: {session.error}</p>}
+          <div className="usage-demo-feed" aria-live="polite" aria-relevant="additions text" aria-label="Live demo activity">
+            {session.events?.length ? [...session.events].reverse().map((event) => (
+              <div className="usage-demo-event" key={event.id}>
+                <span className="usage-demo-event-dot" aria-hidden="true" />
+                <div className="usage-demo-event-copy">
+                  <strong>{event.actor_name}</strong><span className="usage-demo-role">{event.role}</span>
+                  <p>{event.action}{event.shipment_ref ? ` · ${event.shipment_ref}` : ''}</p>
+                  {event.detail && <small>{event.detail}</small>}
+                </div>
+                {tabLinks[event.tab] && <Link className="usage-demo-tab-link" to={tabLinks[event.tab]}>{event.tab}<ExternalLink size={12} /></Link>}
+              </div>
+            )) : <p className="text-sm text-muted">Preparing role accounts and demo shipments…</p>}
+          </div>
+        </>
+      )}
+      {(start.error || control.error || query.isError) && !error && <p className="usage-demo-error" role="alert">Could not reach the live demo service. Check Redis and the Celery worker.</p>}
+    </section>
+  )
+}
 
 export default function DashboardPage() {
   const shipStats = useShipmentStats()
@@ -18,11 +103,13 @@ export default function DashboardPage() {
   const perfStats = usePerformanceMetrics()
   const recent = useShipments({ page_size: 6 })
 
-  if (shipStats.isLoading) return <LoadingSpinner text="Loading real-time customs dashboard..." />
+  if (shipStats.isLoading) return <div className="flex flex-col gap-4"><UsageDemoPanel /><LoadingSpinner text="Loading real-time customs dashboard..." /></div>
 
   if (shipStats.isError) {
     return (
-      <div className="card p-5 text-center flex flex-col items-center gap-3">
+      <div className="flex flex-col gap-4">
+        <UsageDemoPanel />
+        <div className="card p-5 text-center flex flex-col items-center gap-3">
         <EmptyState
           title="Customs Dashboard Unavailable"
           description="Failed to retrieve analytics metrics from the engine service."
@@ -30,6 +117,7 @@ export default function DashboardPage() {
         <button onClick={() => shipStats.refetch()} className="btn btn-ghost text-sm">
           Retry Loading
         </button>
+        </div>
       </div>
     )
   }
@@ -59,6 +147,7 @@ export default function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <UsageDemoPanel />
       {/* ── KPI Summary Cards ──────────────────────────────────── */}
       <div className="grid-auto">
         <KPICard title="Total Shipments" value={s.total} icon={Ship} color="var(--accent)" subtitle={`${s.today || 0} today`} />
@@ -71,31 +160,31 @@ export default function DashboardPage() {
 
       {/* ── Trend & Distribution Charts ────────────────────────── */}
       <div className="dashboard-charts-grid">
-        <div className="card">
+        <div className="card chart-card">
           <div className="font-semibold text-sm text-primary mb-3">
             Shipment Inflow Trend (Last 30 Days)
           </div>
-          <ResponsiveContainer width="100%" height={175}>
+          <ResponsiveContainer width="100%" height={220}>
             <AreaChart data={timelineData} style={{ fontSize: '11px' }}>
               <XAxis dataKey="date" tick={{ fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} />
               <YAxis tick={{ fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} width={25} />
               <Tooltip contentStyle={tooltipStyle} />
               <defs>
                 <linearGradient id="dashboardAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="var(--accent)" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.42} />
+                  <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <Area type="monotone" dataKey="shipments" stroke="var(--accent)" fill="url(#dashboardAreaGrad)" strokeWidth={2} dot={false} />
+              <Area type="monotone" dataKey="shipments" stroke="var(--chart-1)" fill="url(#dashboardAreaGrad)" strokeWidth={3} dot={false} activeDot={{ r: 5, fill: 'var(--chart-4)', stroke: 'var(--bg-surface)', strokeWidth: 2 }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
 
-        <div className="card">
+        <div className="card chart-card">
           <div className="font-semibold text-sm text-primary mb-3">
             Status Distribution
           </div>
-          <ResponsiveContainer width="100%" height={175}>
+          <ResponsiveContainer width="100%" height={220}>
             <PieChart>
               <Pie data={statusData} cx="50%" cy="50%" innerRadius={42} outerRadius={66} paddingAngle={3} dataKey="value">
                 {statusData.map((_, i) => (
@@ -107,11 +196,11 @@ export default function DashboardPage() {
           </ResponsiveContainer>
         </div>
 
-        <div className="card">
+        <div className="card chart-card">
           <div className="font-semibold text-sm text-primary mb-3">
             Risk Profiles
           </div>
-          <ResponsiveContainer width="100%" height={175}>
+          <ResponsiveContainer width="100%" height={220}>
             <PieChart>
               <Pie data={riskData} cx="50%" cy="50%" innerRadius={42} outerRadius={66} paddingAngle={3} dataKey="value">
                 {riskData.map((d, i) => (

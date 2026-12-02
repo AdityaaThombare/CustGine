@@ -1,0 +1,29 @@
+{
+  "models": {
+    "hs": {
+      "file": "hs_code_classifier.joblib",
+      "version": "hs-v2.20261202-cdd8eb",
+      "trained_at": "2026-12-02T15:34:09+00:00",
+      "sha256": "803cc64a46171ca90e76130979959c5f5484440696c1d5f6cfbab215659a7f23",
+      "dataset_sha256": "cdd8ebedff88254b59e782e4c787131886f0af9d103cb1a093d555a8368d86e6",
+      "synthetic": true
+    },
+    "risk": {
+      "file": "risk_isolation_forest.joblib",
+      "version": "risk-v2.20261202-cdd8eb",
+      "trained_at": "2026-12-02T15:34:09+00:00",
+      "sha256": "b31c76b89b54fbaecab6d4cf2c2eccc3536170ad6c75b894ed57059dba28728c",
+      "dataset_sha256": "cdd8ebedff88254b59e782e4c787131886f0af9d103cb1a093d555a8368d86e6",
+      "synthetic": true
+    },
+    "clearance": {
+      "file": "clearance_time_rf.joblib",
+      "version": "clearance-v2.20261202-cdd8eb",
+      "trained_at": "2026-12-02T15:34:09+00:00",
+      "sha256": "3b72c6db21bc8d14a709f2b593057f3de3e18314962eddb8dd4d243d436b10da",
+      "dataset_sha256": "cdd8ebedff88254b59e782e4c787131886f0af9d103cb1a093d555a8368d86e6",
+      "synthetic": true
+    }
+  },
+  "updated_at": "2026-12-02T15:34:32.072328+00:00"
+}

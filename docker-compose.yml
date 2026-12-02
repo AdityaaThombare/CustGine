@@ -1,3 +1,25 @@
+# Development / demo stack. For production see docker-compose.prod.yml.
+#   ./start.sh --demo   (or .\start.ps1 -Demo)   -> creates/completes .env, builds, starts, seeds demo data
+#   manual: python scripts/init_env.py && docker compose up --build
+# Port clashes? set WEB_PORT / HTTP_PORT / DB_PUBLISH_PORT in .env.
+#   docker compose exec web python manage.py seed_demo      # dev-only demo accounts
+# ML artifacts ship inside the image (customs/ml/artifacts). Retraining is an explicit step:
+#   docker compose exec web python manage.py ml_train && ... then rebuild/ship the reviewed artifacts.
+# Own project name: never collides with other stacks that happen to live in a folder with the same name.
+name: customs-portal
+
+x-app: &app
+  build: .
+  env_file: .env
+  environment: &app-env
+    DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-customs_project.settings_dev}
+    POSTGRES_HOST: db
+    REDIS_URL: redis://redis:6379/0
+  volumes:
+    - private_media:/app/private_media
+    - backups:/app/backups
+  restart: unless-stopped
+
 services:
   db:
     image: postgres:16
@@ -9,64 +31,63 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_PUBLISH_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   web:
-    build: .
-    command: >
-      sh -c "python manage.py makemigrations customs &&
-             python manage.py migrate &&
-             python manage.py collectstatic --noinput &&
-             gunicorn customs_project.wsgi:application --bind 0.0.0.0:8000 --workers 3"
-    volumes:
-      - .:/app
-      - static_volume:/app/staticfiles
-      - ml_artifacts:/app/customs/ml/artifacts
+    <<: *app
+    command: ["web"]
     ports:
-      - "8000:8000"
-    env_file: .env
+      - "${WEB_PORT:-8000}:8000"
     depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_started
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
 
   celery_worker:
-    build: .
-    command: celery -A customs_project worker -l info
-    volumes:
-      - .:/app
-      - ml_artifacts:/app/customs/ml/artifacts
-    env_file: .env
+    <<: *app
+    command: ["celery", "-A", "customs_project", "worker", "-l", "info"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A customs_project inspect ping --timeout=5"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     depends_on:
-      - web
-      - redis
-      - db
+      web: {condition: service_healthy}
 
+  celery_beat:
+    <<: *app
+    command: ["celery", "-A", "customs_project", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    healthcheck:
+      disable: true
+    depends_on:
+      web: {condition: service_healthy}
+
+  # Legacy React SPA (JWT client of /api/) + reverse proxy for the Django portals.
   nginx:
     build:
       context: ./frontend
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "80:80"
-    volumes:
-      - static_volume:/app/staticfiles:ro
+      - "${HTTP_PORT:-80}:80"
     depends_on:
-      - web
+      web: {condition: service_healthy}
 
 volumes:
   pgdata:
-  ml_artifacts:
-  static_volume:
+  private_media:
+  backups:

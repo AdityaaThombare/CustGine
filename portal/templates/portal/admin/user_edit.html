@@ -1,0 +1,7 @@
+{% extends "portal/base.html" %}{% block title %}Edit {{ u.username }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="small"><a href="{% url 'portal:admin_users' %}">&larr; Users</a></p><h1>{{ u.username }}</h1><p class="muted">Changes to role or state are written to the audit log by a database trigger.</p></div></div>
+<form class="card" method="post" novalidate data-confirm="Save changes to this account?">{% csrf_token %}{{ form.non_field_errors }}
+{% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}
+<button class="btn primary" type="submit">Save</button> <a class="btn" href="{% url 'portal:admin_users' %}">Cancel</a></form>
+{% endblock %}

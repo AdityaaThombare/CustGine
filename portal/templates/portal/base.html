@@ -1,0 +1,57 @@
+{% load static portal_tags %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} - Customs Clearance Engine</title>
+  <script>
+    try {
+      const savedTheme = localStorage.getItem("theme");
+      document.documentElement.setAttribute("data-theme", savedTheme === "light" ? "light" : "dark");
+    } catch (_) { document.documentElement.setAttribute("data-theme", "dark"); }
+  </script>
+  <link rel="stylesheet" href="{% static 'portal/portal.css' %}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="sidebar" id="primary-sidebar" aria-label="Primary navigation">
+    <a class="brand" href="{% url 'portal:home' %}"><span class="brand-full">Customs Clearance Engine<small>{{ portal_name }}</small></span><span class="brand-short" aria-hidden="true">CCE</span></a>
+    <nav>
+      {% for item in nav_items %}
+        <a href="{{ item.url }}" aria-label="{{ item.label }}" title="{{ item.label }}" {% if item.active %}aria-current="page"{% endif %}>
+          <span class="nav-link-icon" aria-hidden="true">{{ item.label|slice:":1"|upper }}</span><span class="nav-link-label">{{ item.label }}</span>{% if item.name == 'portal:notifications' and unread_count %}<span class="badge bad">{{ unread_count }}</span>{% endif %}
+        </a>
+      {% endfor %}
+    </nav>
+  </aside>
+  <div class="main">
+    <div class="sandbox-banner" role="note">Demonstration system: payments are sandbox simulations and ML output is advisory only. No government system is connected.</div>
+    <header class="topbar">
+      <button class="btn small sidebar-toggle" type="button" aria-controls="primary-sidebar" aria-label="Collapse navigation" aria-expanded="true" title="Collapse navigation">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="2.5"></rect><path d="M9 4v16M14.5 9l-3 3 3 3"></path></svg>
+      </button>
+      <span class="grow muted small">{{ role_display }}</span>
+      <button class="btn small theme-toggle" id="theme-toggle" type="button" aria-pressed="true" aria-label="Switch to light mode" title="Switch to light mode">
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13A8.5 8.5 0 0 1 11 3.1 8.5 8.5 0 1 0 20.9 13Z"></path></svg>
+        <span class="theme-toggle-label">Light mode</span>
+      </button>
+      <a class="bell" href="{% url 'portal:notifications' %}" aria-label="Notifications{% if unread_count %}, {{ unread_count }} unread{% endif %}">&#128276;{% if unread_count %}<span class="dot">{{ unread_count }}</span>{% endif %}</a>
+      <a class="userchip" href="{% url 'portal:profile' %}" title="Profile"><span class="avatar" aria-hidden="true">{{ request.user.username|slice:":1"|upper }}</span><span>{{ request.user.get_full_name|default:request.user.username }}</span></a>
+      <form method="post" action="{% url 'portal:logout' %}">{% csrf_token %}<button class="btn small" type="submit">Sign out</button></form>
+    </header>
+    <main id="main" class="content">
+      {% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<dialog id="confirm-dialog" aria-labelledby="confirm-text">
+  <p id="confirm-text"></p>
+  <form method="dialog" class="inline-form"><button class="btn" value="cancel">Cancel</button><button class="btn primary" id="confirm-yes" type="button">Confirm</button></form>
+</dialog>
+{% block scripts_lib %}{% endblock %}
+<script src="{% static 'portal/portal.js' %}"></script>
+</body>
+</html>

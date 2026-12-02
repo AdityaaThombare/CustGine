@@ -1,0 +1,7 @@
+{% extends "portal/base.html" %}{% block title %}Inspection queue{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Inspection queue</h1><p class="muted">Flagged shipments are listed first.</p></div></div>
+<form class="filters" method="get"><div><label for="type">Type</label><select id="type" name="type"><option value="">All</option>{% for v, l in types %}<option value="{{ v }}" {% if params.type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+<label><input type="checkbox" name="mine" value="1" {% if params.mine %}checked{% endif %}> Assigned to me only</label><button class="btn" type="submit">Apply</button></form>
+<section class="card flush">{% include "portal/inspector/_rows.html" with rows=page %}{% include "portal/_pager.html" %}</section>
+{% endblock %}

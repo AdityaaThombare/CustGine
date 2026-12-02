@@ -1,0 +1,14 @@
+{% extends "portal/base.html" %}{% load portal_tags %}{% block title %}{{ title }} reference data{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ title }} reference data</h1><p class="muted">Changes are audit-logged. Tariff changes apply to shipments assessed afterwards; existing assessments keep their computed amounts.</p></div></div>
+{% if title == 'HS code' %}<form class="filters" method="get" role="search"><div><label for="q">Search</label><input id="q" name="q" value="{{ params.q }}"></div><button class="btn" type="submit">Search</button></form>{% endif %}
+<div class="grid g-side">
+<section class="card flush"><div class="table-wrap"><table><thead><tr>{% for h, f in columns %}<th>{{ h }}</th>{% endfor %}<th></th></tr></thead><tbody>
+{% for o in page %}<tr>{% for h, f in columns %}<td>{% with v=o|attr:f %}{{ v }}{% endwith %}</td>{% endfor %}
+<td><a class="btn small" href="{% if title == 'HS code' %}{% url 'portal:admin_hscode_edit' o.pk %}{% else %}{% url 'portal:admin_port_edit' o.pk %}{% endif %}">Edit</a></td></tr>{% endfor %}
+</tbody></table></div>{% include "portal/_pager.html" %}</section>
+<section class="card"><h2>{% if obj %}Edit {{ obj }}{% else %}Add new{% endif %}</h2>
+<form method="post" novalidate>{% csrf_token %}{{ form.non_field_errors }}{% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}
+<button class="btn primary" type="submit">Save</button> {% if obj %}<a class="btn" href="{% url list_name %}">New instead</a>{% endif %}</form></section>
+</div>
+{% endblock %}

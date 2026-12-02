@@ -1,0 +1,13 @@
+{% extends "portal/base.html" %}{% load portal_tags %}
+{% block title %}Inspector dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Inspector workspace</h1><p class="muted">You can only see shipments with an inspection assigned to you or waiting to be claimed.</p></div>
+<div class="actions"><a class="btn primary" href="{% url 'portal:inspector_queue' %}">Open queue</a></div></div>
+{% include "portal/_kpis.html" %}
+<div class="grid g-side">
+<section class="card flush"><div class="card-head" style="padding:1rem 1rem 0"><h2>Next inspections</h2></div>
+{% include "portal/inspector/_rows.html" with rows=next %}</section>
+<section class="card"><h2>My outcomes</h2><div class="chart-box"><canvas data-chart="c1" data-type="doughnut" aria-label="My inspection results"></canvas></div>{{ chart|json_script:"c1" }}</section>
+</div>
+{% endblock %}
+{% block scripts_lib %}{% include "portal/_chart_lib.html" %}{% endblock %}

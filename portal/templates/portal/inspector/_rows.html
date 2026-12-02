@@ -1,0 +1,10 @@
+{% load portal_tags %}
+<div class="table-wrap"><table><thead><tr><th>Shipment</th><th>Type</th><th>Why</th><th>Assigned</th><th>Scheduled</th><th>Result</th><th></th></tr></thead><tbody>
+{% for i in rows %}<tr>
+  <td><a href="{% url 'portal:shipment_detail' i.shipment_id %}"><strong>{{ i.shipment.shipment_ref }}</strong></a>{% if i.shipment.fraud_flag %} <span class="badge bad">flagged</span>{% endif %}<br><span class="small muted">{{ i.shipment.port_of_entry }}</span></td>
+  <td>{{ i.get_inspection_type_display }}</td><td class="small">{{ i.reason|default:"-" }}</td>
+  <td>{{ i.inspector.username|default:"unassigned" }}</td><td class="nowrap">{{ i.scheduled_for|date:"d M H:i"|default:"-" }}</td>
+  <td><span class="badge {{ i.result|status_class }}">{{ i.get_result_display }}</span></td>
+  <td><a class="btn small" href="{% url 'portal:shipment_detail' i.shipment_id %}">Open</a></td></tr>
+{% empty %}<tr><td colspan="7"><div class="empty"><strong>Nothing to inspect</strong>New inspection requests will appear here.</div></td></tr>{% endfor %}
+</tbody></table></div>

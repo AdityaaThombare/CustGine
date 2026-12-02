@@ -1,0 +1,15 @@
+{% extends "portal/base.html" %}{% load portal_tags %}{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Notifications</h1></div>
+<div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="all" value="1"><button class="btn" type="submit">Mark all as read</button></form></div></div>
+<section class="card flush">
+{% for n in page %}
+<div style="padding:.8rem 1rem;border-bottom:1px solid var(--border);{% if not n.is_read %}background:var(--brand-soft){% endif %}">
+  <span class="badge {% if n.level == 'DANGER' %}bad{% elif n.level == 'WARNING' %}warn{% elif n.level == 'SUCCESS' %}ok{% else %}info{% endif %}">{{ n.get_level_display }}</span>
+  <strong>{{ n.title }}</strong> <span class="small muted">{{ n.created_at|date:"d M H:i" }}</span><br>{{ n.message }}
+  <div class="inline-form" style="margin-top:.3rem">{% if n.shipment_id %}<a class="btn small" href="{% url 'portal:shipment_detail' n.shipment_id %}">Open {{ n.shipment.shipment_ref }}</a>{% endif %}
+  {% if not n.is_read %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ n.pk }}"><button class="btn small" type="submit">Mark read</button></form>{% endif %}</div>
+</div>
+{% empty %}<div class="empty"><strong>You are all caught up</strong>Status changes, requests and decisions will appear here.</div>{% endfor %}
+{% include "portal/_pager.html" %}</section>
+{% endblock %}

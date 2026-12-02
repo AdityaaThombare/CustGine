@@ -1,0 +1,20 @@
+{% extends "portal/base.html" %}{% load portal_tags %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ title }}</h1>
+<p class="muted">{% if scope == 'queue' %}Shipments awaiting assessment, high-risk first, then by score and age.{% elif scope == 'release' %}Duty paid. Awaiting your release decision.{% elif scope == 'mine' %}Open cases assigned to you.{% else %}Every shipment in the system.{% endif %}</p></div>
+<div class="actions"><a class="btn" href="?{% qs_with params export='csv' %}">Export CSV</a></div></div>
+<form class="filters" method="get" role="search">
+  <div><label for="q">Search</label><input id="q" name="q" value="{{ params.q }}" placeholder="Reference, carrier, product"></div>
+  <div><label for="direction">Direction</label><select id="direction" name="direction"><option value="">All</option><option value="IMPORT" {% if params.direction == 'IMPORT' %}selected{% endif %}>Import</option><option value="EXPORT" {% if params.direction == 'EXPORT' %}selected{% endif %}>Export</option></select></div>
+  <div><label for="port">Port</label><select id="port" name="port"><option value="">All</option>{% for p in ports %}<option {% if params.port == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+  <div><label for="origin">Country</label><input id="origin" name="origin" value="{{ params.origin }}" size="10"></div>
+  {% if scope == 'all' %}<div><label for="status">Status</label><select id="status" name="status"><option value="">All</option>{% for v, l in statuses %}<option value="{{ v }}" {% if params.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>{% endif %}
+  <div><label for="risk_min">Min risk score</label><input id="risk_min" name="risk_min" type="number" step="0.05" min="0" max="1" value="{{ params.risk_min }}" style="width:5.5rem"></div>
+  <div><label for="age">Older than (days)</label><input id="age" name="age" type="number" min="0" value="{{ params.age }}" style="width:5rem"></div>
+  <div><label for="assigned">Assignment</label><select id="assigned" name="assigned"><option value="">Any</option><option value="none" {% if params.assigned == 'none' %}selected{% endif %}>Unassigned</option></select></div>
+  <div><label for="sort">Sort</label><select id="sort" name="sort"><option value="">Priority</option>{% for s in sorts %}<option value="{{ s }}" {% if params.sort == s %}selected{% endif %}>{{ s|label }}</option>{% endfor %}</select></div>
+  <button class="btn" type="submit">Apply</button> <a class="btn" href="?">Reset</a>
+</form>
+<section class="card flush">{% include "portal/_ship_table.html" with rows=page staff=True empty_title="Nothing here" empty_text="No shipments match." %}{% include "portal/_pager.html" %}</section>
+{% endblock %}

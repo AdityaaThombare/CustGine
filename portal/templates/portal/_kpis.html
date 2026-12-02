@@ -1,0 +1,5 @@
+<section class="kpis" aria-label="Key figures">
+{% for label, value, sub in kpis %}
+  <div class="kpi"><div class="l">{{ label }}</div><div class="v">{{ value }}</div><div class="s">{{ sub }}</div></div>
+{% endfor %}
+</section>

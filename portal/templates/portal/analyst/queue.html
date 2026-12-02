@@ -1,0 +1,18 @@
+{% extends "portal/base.html" %}{% load portal_tags %}
+{% block title %}Risk-review queue{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Risk-review queue</h1><p class="muted">Flagged shipments with no analyst review yet, highest score first.</p></div></div>
+<form class="filters" method="get">
+  <div><label for="risk_min">Min score</label><input id="risk_min" name="risk_min" type="number" step="0.05" min="0" max="1" value="{{ params.risk_min }}" style="width:5.5rem"></div>
+  <div><label for="origin">Country</label><input id="origin" name="origin" value="{{ params.origin }}" size="10"></div>
+  <div><label for="port">Port</label><select id="port" name="port"><option value="">All</option>{% for p in ports %}<option {% if params.port == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+  <div><label for="status">Case status</label><select id="status" name="status"><option value="">Open</option>{% for v, l in statuses %}<option value="{{ v }}" {% if params.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <button class="btn" type="submit">Apply</button> <a class="btn" href="?">Reset</a></form>
+<section class="card flush"><div class="table-wrap"><table><thead><tr><th>Shipment</th><th>Score</th><th>Why flagged</th><th>Status</th><th></th></tr></thead><tbody>
+{% for s in page %}<tr><td><a href="{% url 'portal:shipment_detail' s.pk %}"><strong>{{ s.shipment_ref }}</strong></a><br><span class="small muted">{{ s.origin_country }} &middot; {{ s.port_of_entry }}</span></td>
+<td>{{ s.risk_score|floatformat:2 }}</td>
+<td class="small">{% for r in s.risk_reasons|slice:":2" %}{{ r.text }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+<td><span class="badge {{ s.status|status_class }}">{{ s.get_status_display }}</span></td><td><a class="btn small" href="{% url 'portal:shipment_detail' s.pk %}#risk">Review</a></td></tr>
+{% empty %}<tr><td colspan="5"><div class="empty"><strong>No open alerts</strong>Nothing flagged is waiting for review.</div></td></tr>{% endfor %}
+</tbody></table></div>{% include "portal/_pager.html" %}</section>
+{% endblock %}

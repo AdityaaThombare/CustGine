@@ -1,0 +1,10 @@
+{% extends "portal/base.html" %}{% block title %}Organizations{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Organizations</h1><p class="muted">Suspending an organization hides its shipments from its users and blocks their sign-in.</p></div></div>
+<form class="filters" method="get" role="search"><div><label for="q">Search name or IEC</label><input id="q" name="q" value="{{ params.q }}"></div><button class="btn" type="submit">Search</button></form>
+<section class="card flush"><div class="table-wrap"><table><thead><tr><th>Name</th><th>IEC</th><th>GSTIN</th><th>Members</th><th>Shipments</th><th>State</th><th></th></tr></thead><tbody>
+{% for o in page %}<tr><td>{{ o.name }}</td><td>{{ o.iec_code|default:"-" }}</td><td>{{ o.gstin|default:"-" }}</td><td>{{ o.members_n }}</td><td>{{ o.ships }}</td>
+<td>{% if o.is_active %}<span class="badge ok">active</span>{% else %}<span class="badge bad">suspended</span>{% endif %}</td>
+<td><form method="post" data-confirm="{% if o.is_active %}Suspend{% else %}Reactivate{% endif %} {{ o.name }}?">{% csrf_token %}<input type="hidden" name="org" value="{{ o.pk }}"><input type="hidden" name="action" value="{% if o.is_active %}suspend{% else %}activate{% endif %}"><button class="btn small" type="submit">{% if o.is_active %}Suspend{% else %}Reactivate{% endif %}</button></form></td></tr>{% endfor %}
+</tbody></table></div>{% include "portal/_pager.html" %}</section>
+{% endblock %}

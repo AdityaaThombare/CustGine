@@ -1,0 +1,136 @@
+{% extends "portal/base.html" %}{% load portal_tags %}
+{% block title %}{{ s.shipment_ref }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="small"><a href="{% url back_url %}">&larr; Back to list</a></p>
+    <h1>{{ s.shipment_ref }} <span class="badge {{ s.status|status_class }}">{{ s.get_status_display }}</span>
+      {% if staff and s.fraud_flag %}<span class="badge bad" title="A model flag prioritises review. It is not a finding of wrongdoing.">high-risk flag</span>{% endif %}
+      {% if overdue %}<span class="badge bad">overdue</span>{% endif %}</h1>
+    <p class="muted">{{ s.get_direction_display }} &middot; {{ s.port_of_entry }} &middot; {{ s.origin_country }} &middot; {{ s.carrier_name }} &middot; filed {{ s.created_at|date:"d M Y" }}</p></div>
+  <div class="actions">
+    <a class="btn small" href="{% url 'portal:shipment_pdf' s.pk 'summary' %}">Summary PDF</a>
+    {% if lines.0.official %}<a class="btn small" href="{% url 'portal:shipment_pdf' s.pk 'assessment' %}">Assessment PDF</a>{% endif %}
+    {% if completed_payment %}<a class="btn small" href="{% url 'portal:shipment_pdf' s.pk 'receipt' %}">Receipt PDF</a>{% endif %}
+  </div>
+</div>
+
+<ol class="stepper" aria-label="Progress">{% for st in stepper %}<li class="{{ st.state }}">{{ st.label }}</li>{% endfor %}</ol>
+
+{% if s.status == 'MORE_INFO_REQUIRED' and open_request %}
+<div class="callout warn" role="alert"><strong>Information requested:</strong> {{ open_request.body }}
+  {% if kind == 'trader' %}<form method="post" action="{% url 'portal:shipment_action' s.pk 'respond_info' %}" style="margin-top:.5rem">{% csrf_token %}
+    <label for="resp">Your response</label><textarea id="resp" name="message" rows="3" required></textarea>
+    <p class="small muted">Upload any requested documents below first, then send your response to resume assessment.</p>
+    <button class="btn primary" type="submit">Send response</button></form>{% endif %}</div>
+{% endif %}
+{% if s.status == 'REJECTED' %}<div class="callout bad" role="alert">This shipment was rejected. {% if kind == 'trader' %}See the timeline and notifications for the reason, or contact the customs office.{% endif %}</div>{% endif %}
+{% if kind == 'trader' and s.status == 'DUTY_PENDING' and pending_payment %}
+<div class="callout warn"><strong>Duty payable: INR {{ pending_payment.amount_inr|money }}</strong> (duty + IGST).
+  <span class="badge warn">SANDBOX</span> <span class="small muted">No real money moves; this simulates the payment gateway.</span>
+  <form method="post" action="{% url 'portal:shipment_action' s.pk 'pay' %}" data-confirm="Record a sandbox payment of INR {{ pending_payment.amount_inr|money }}? No real funds will move." style="margin-top:.5rem">{% csrf_token %}<button class="btn primary" type="submit">Pay (sandbox)</button></form></div>
+{% endif %}
+
+<div class="grid g-side">
+<div>
+  <section class="card" id="declarations"><div class="card-head"><h2>Declaration &amp; duty</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>HS code</th><th>Product</th><th class="right">Qty</th><th class="right">Declared (INR)</th><th class="right">Duty</th><th class="right">IGST</th></tr></thead><tbody>
+    {% for r in lines %}{% with d=r.declaration %}
+      <tr><td><strong>{{ d.hs_code_id }}</strong><br><span class="small muted">{{ d.hs_code.description }}</span>{% if d.hs_code.is_restricted %}<br><span class="badge warn">restricted</span>{% endif %}</td>
+      <td>{{ d.product_description }}</td><td class="right nowrap">{{ d.quantity|floatformat:"-3" }} {{ d.unit }}</td>
+      <td class="right">{{ d.declared_value_inr|money }}{% if r.official and r.assessed_value != d.declared_value_inr %}<br><span class="small muted">assessed {{ r.assessed_value|money }}</span>{% endif %}</td>
+      <td class="right">{{ r.duty|money }}{% if not r.official %}<br><span class="small muted">indicative</span>{% endif %}</td><td class="right">{{ r.igst|money }}</td></tr>
+    {% endwith %}{% endfor %}
+    <tr><td colspan="4" class="right"><strong>Total duty + IGST</strong>{% if not lines.0.official %} <span class="small muted">(indicative until assessed)</span>{% endif %}</td><td colspan="2" class="right"><strong>INR {{ total_due|money }}</strong></td></tr>
+    </tbody></table></div>
+    <p class="small muted">Duty = value x duty rate; IGST = (value + duty) x IGST rate, from the tariff table. The official figures are computed by the database when an officer assesses the shipment.</p>
+
+    {% if kind == 'officer' %}
+    <details {% if s.status == 'UNDER_ASSESSMENT' %}open{% endif %}><summary>HS classification: declared vs model suggestion</summary>
+    <div class="table-wrap"><table><thead><tr><th>Declared</th><th>Model suggested</th><th>Confidence</th><th>Reclassify</th></tr></thead><tbody>
+    {% for row in suggestion_rows %}<tr><td>{{ row.decl.hs_code_id }}</td><td>{{ row.suggested|default:"-" }} {% if row.agree %}<span class="badge ok">matches</span>{% elif row.suggested %}<span class="badge warn">differs</span>{% endif %}</td>
+      <td>{% if row.conf is not None %}{{ row.conf|pct }}{% else %}-{% endif %}</td>
+      <td>{% if s.status == 'UNDER_ASSESSMENT' and mine %}<form class="inline-form" method="post" action="{% url 'portal:shipment_action' s.pk 'reclassify' %}">{% csrf_token %}<input type="hidden" name="declaration" value="{{ row.decl.pk }}"><input name="hs_code" size="10" placeholder="new HS code" required><input name="reason" placeholder="reason" required><button class="btn small" type="submit">Change</button></form>{% else %}-{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div><p class="small muted">Suggestions are decision support from a model trained on simulated data. The officer's classification is the one that counts.</p></details>
+    {% endif %}
+  </section>
+
+  <section class="card" id="documents"><div class="card-head"><h2>Documents</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>Requirement</th><th>Status</th><th>File</th>{% if kind == 'officer' %}<th>Review</th>{% endif %}</tr></thead><tbody>
+    {% for c in checklist %}<tr><td><strong>{{ c.label }}</strong> {% if c.required %}<span class="badge neutral">required</span>{% else %}<span class="badge neutral">recommended</span>{% endif %}<br><span class="small muted">{{ c.reason }}</span></td>
+      <td>{% if c.document %}<span class="badge {{ c.document.review_status|status_class }}">{{ c.document.get_review_status_display }}</span>{% elif c.required %}<span class="badge bad">missing</span>{% else %}<span class="badge neutral">not provided</span>{% endif %}</td>
+      <td>{% if c.document %}<a href="{% url 'portal:document_download' c.document.pk %}">{{ c.document.original_filename }}</a> <span class="small muted">v{{ c.document.version }}, {{ c.document.size_bytes|filesizeformat }}</span>{% if c.document.reviewer_comment %}<br><span class="small">{{ c.document.reviewer_comment }}</span>{% endif %}{% else %}-{% endif %}</td>
+      {% if kind == 'officer' %}<td>{% if c.document and s.status != 'CLEARED' and s.status != 'REJECTED' and mine %}<form class="inline-form" method="post" action="{% url 'portal:shipment_action' s.pk 'review_doc' %}">{% csrf_token %}<input type="hidden" name="document" value="{{ c.document.pk }}"><select name="status" aria-label="Decision"><option value="ACCEPTED">Accept</option><option value="REJECTED">Reject</option></select><input name="comment" placeholder="comment (required to reject)"><button class="btn small" type="submit">Save</button></form>{% endif %}</td>{% endif %}</tr>
+    {% endfor %}</tbody></table></div>
+    {% with others=docs %}{% if others %}<details><summary>All uploaded files and versions ({{ others|length }})</summary><ul class="small">{% for d in others %}<li>{{ d.get_doc_type_display }} v{{ d.version }} - <a href="{% url 'portal:document_download' d.pk %}">{{ d.original_filename }}</a> by {{ d.uploaded_by.username }}, {{ d.created_at|date:"d M H:i" }}{% if not d.is_current %} (superseded){% endif %}{% if d.is_internal %} <span class="badge warn">staff only</span>{% endif %}</li>{% endfor %}</ul></details>{% endif %}{% endwith %}
+    {% if kind == 'trader' and can_edit_docs %}
+    <form method="post" enctype="multipart/form-data" action="{% url 'portal:shipment_action' s.pk 'upload' %}" class="inline-form" style="margin-top:.8rem">{% csrf_token %}
+      <label class="small" for="doc_type">Type</label>{{ upload_form.doc_type }}<input type="file" name="file" required aria-label="File" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx"><button class="btn" type="submit">Upload</button></form>
+    <p class="small muted">PDF, PNG, JPG, XLSX or DOCX, up to 10 MB. Uploading again replaces the document with a new version.</p>{% endif %}
+  </section>
+
+  {% if inspections %}
+  <section class="card" id="inspections"><h2>Inspections</h2>
+    <div class="table-wrap"><table><thead><tr><th>Type</th><th>Result</th>{% if staff %}<th>Inspector</th><th>Scheduled</th><th>Findings</th>{% else %}<th>Date</th>{% endif %}</tr></thead><tbody>
+    {% for i in inspections %}<tr><td>{{ i.get_inspection_type_display }}{% if staff and i.reason %}<br><span class="small muted">{{ i.reason }}</span>{% endif %}</td>
+      <td><span class="badge {{ i.result|status_class }}">{{ i.get_result_display }}</span></td>
+      {% if staff %}<td>{{ i.inspector.username|default:"unassigned" }}</td><td>{{ i.scheduled_for|date:"d M Y H:i"|default:"-" }}</td>
+        <td>{{ i.notes|default:"-" }}{% for e in i.evidence.all %}<br><a class="small" href="{% url 'portal:document_download' e.pk %}">evidence: {{ e.original_filename }}</a>{% endfor %}</td>
+      {% else %}<td>{{ i.inspected_at|date:"d M Y"|default:"pending" }}</td>{% endif %}</tr>{% endfor %}
+    </tbody></table></div>
+    {% if kind == 'inspector' %}
+      {% for i in inspections %}{% if i.result == 'PENDING' and i.inspector_id == request.user.id %}
+      <div class="card" style="background:var(--surface-2)"><h3>Record result: {{ i.get_inspection_type_display }}</h3>
+        <form method="post" action="{% url 'portal:shipment_action' s.pk 'record_inspection' %}" data-confirm="Record this inspection result? Results are final and cannot be edited afterwards.">{% csrf_token %}
+          <input type="hidden" name="inspection" value="{{ i.pk }}">
+          <fieldset class="field"><legend class="small muted">Checklist</legend>
+            <label><input type="checkbox" name="docs_match"> Documents match the goods</label><br><label><input type="checkbox" name="qty_match"> Quantity matches the declaration</label><br>
+            <label><input type="checkbox" name="seals_intact"> Seals / packaging intact</label><br><label><input type="checkbox" name="description_match"> Goods match the declared description</label></fieldset>
+          <div class="field"><label for="notes{{ i.pk }}">Findings (required for a fail)</label><textarea id="notes{{ i.pk }}" name="notes" rows="3"></textarea></div>
+          <div class="inline-form"><select name="result" aria-label="Result"><option value="PASS">Pass</option><option value="FAIL">Fail - rejects the shipment</option></select><button class="btn primary" type="submit">Record result</button></div></form>
+        <form method="post" enctype="multipart/form-data" action="{% url 'portal:shipment_action' s.pk 'evidence' %}" class="inline-form" style="margin-top:.6rem">{% csrf_token %}<input type="hidden" name="inspection" value="{{ i.pk }}"><input type="file" name="file" required aria-label="Evidence file"><button class="btn small" type="submit">Attach evidence</button></form></div>
+      {% elif i.result == 'PENDING' and not i.inspector_id %}
+      <form method="post" action="{% url 'portal:shipment_action' s.pk 'assign_inspection' %}">{% csrf_token %}<input type="hidden" name="inspection" value="{{ i.pk }}"><button class="btn" type="submit">Claim this inspection</button></form>{% endif %}{% endfor %}
+    {% elif kind == 'officer' or kind == 'admin' %}
+      {% for i in inspections %}{% if i.result == 'PENDING' %}<form class="inline-form" method="post" action="{% url 'portal:shipment_action' s.pk 'assign_inspection' %}" style="margin-top:.5rem">{% csrf_token %}<input type="hidden" name="inspection" value="{{ i.pk }}">{{ inspect_assign_form.inspector }}{{ inspect_assign_form.scheduled_for }}<button class="btn small" type="submit">Assign / schedule</button></form>{% endif %}{% endfor %}
+    {% endif %}
+  </section>{% endif %}
+
+  {% if s.payments.exists %}
+  <section class="card" id="payments"><h2>Payment <span class="badge warn">SANDBOX</span></h2>
+    {% for p in s.payments.all %}<p>INR {{ p.amount_inr|money }} - <span class="badge {{ p.status|status_class }}">{{ p.get_status_display }}</span>{% if p.receipt_number %} - receipt {{ p.receipt_number }}, ref {{ p.gateway_reference }}{% endif %}{% if p.paid_at %} - {{ p.paid_at|date:"d M Y H:i" }}{% endif %}</p>{% endfor %}
+    <p class="small muted">Sandbox payments simulate a gateway. No real transaction takes place.</p></section>{% endif %}
+
+  <section class="card" id="comments"><h2>Comments</h2>
+    {% for c in comments %}<div class="callout {% if c.is_internal %}warn{% endif %}"><span class="small muted">{{ c.author.get_full_name|default:c.author.username }} &middot; {{ c.created_at|date:"d M H:i" }} &middot; {{ c.get_kind_display }}{% if c.is_internal %} &middot; staff only{% endif %}</span><br>{{ c.body|linebreaksbr }}</div>
+    {% empty %}<p class="muted">No comments yet.</p>{% endfor %}
+    <form method="post" action="{% url 'portal:shipment_action' s.pk 'comment' %}">{% csrf_token %}<textarea name="body" rows="2" aria-label="Comment" required></textarea>
+      <div class="inline-form" style="margin-top:.4rem">{% if staff %}<label><input type="checkbox" name="internal"> Staff-only note</label>{% endif %}<button class="btn" type="submit">Add comment</button></div></form>
+  </section>
+</div>
+
+<div>
+  <section class="card"><h2>At a glance</h2><dl class="kv">
+    <dt>Trader</dt><dd>{{ s.importer_exporter.organization_name|default:s.importer_exporter.username }}</dd>
+    {% if staff %}<dt>Officer</dt><dd>{{ s.assigned_officer.username|default:"unassigned" }}</dd>{% endif %}
+    <dt>Est. clearance</dt><dd>{% if s.predicted_clearance_days is not None %}about {{ s.predicted_clearance_days|floatformat:1 }} days<br><span class="small muted">typically {{ s.predicted_clearance_low|floatformat:1 }}-{{ s.predicted_clearance_high|floatformat:1 }} days; an estimate, not a guaranteed date</span>{% else %}being calculated{% endif %}</dd>
+    {% if s.cleared_at %}<dt>Cleared</dt><dd>{{ s.cleared_at|date:"d M Y H:i" }}</dd>{% endif %}
+  </dl></section>
+
+  {% if staff and s.risk_score is not None %}
+  <section class="card" id="risk"><h2>Risk screening <span class="badge neutral">advisory</span></h2>
+    <div class="meter {{ s.risk_score|risk_band }}" role="img" aria-label="Risk score {{ s.risk_score|floatformat:2 }}"><span style="width: {% widthratio s.risk_score 1 100 %}%"></span></div>
+    <p><strong>{{ s.risk_score|floatformat:2 }}</strong> anomaly rank {% if s.fraud_flag %}<span class="badge bad">flagged for review</span>{% else %}<span class="badge ok">not flagged</span>{% endif %}</p>
+    <p class="small muted">A high score means the declaration looks statistically unusual compared with the training data. It is not a probability of fraud and not proof of wrongdoing; only a person can decide what follows.</p>
+    {% if s.risk_reasons %}<ul>{% for r in s.risk_reasons %}<li>{{ r.text }} <span class="badge neutral">{{ r.severity }}</span></li>{% endfor %}</ul>{% endif %}
+    {% if ml_logs %}<details><summary>Model records</summary><ul class="small">{% for l in ml_logs %}<li>{{ l.get_model_name_display }} - <code>{{ l.model_version }}</code>{% if l.is_fallback %} <span class="badge warn">fallback</span>{% endif %} - {{ l.predicted_at|date:"d M H:i" }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if risk_reviews %}<h3>Analyst reviews</h3>{% for rr in risk_reviews %}<div class="callout"><span class="small muted">{{ rr.analyst.username }} &middot; {{ rr.created_at|date:"d M H:i" }}</span><br><strong>{{ rr.get_decision_display }}</strong><br>{{ rr.notes }}</div>{% endfor %}{% endif %}
+  </section>{% endif %}
+
+  {% include "portal/_actions.html" %}
+
+  <section class="card"><h2>Timeline</h2><ol class="timeline">
+    {% for e in events %}<li class="{% if e.is_internal %}internal{% endif %}"><time>{{ e.created_at|date:"d M Y H:i" }}{% if e.is_internal %} - staff only{% endif %}</time><strong>{{ e.get_kind_display }}</strong>{% if e.actor %} <span class="small muted">by {{ e.actor.get_full_name|default:e.actor.username }}</span>{% endif %}<br>{{ e.message }}</li>
+    {% endfor %}</ol></section>
+</div>
+</div>
+{% endblock %}

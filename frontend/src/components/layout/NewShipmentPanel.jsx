@@ -2,26 +2,8 @@ import React, { useState } from 'react'
 import { X, ChevronRight, ChevronLeft, Sparkles, Check, Package } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import api from '../../api/client'
-import { useCreateShipment } from '../../api/shipments'
+import { useCreateShipment, useHSCodes } from '../../api/shipments'
 import { useCreateDeclaration, useSuggestHSCode } from '../../api/declarations'
-
-const COMMON_HS_CODES = [
-  { code: '85171200', desc: 'Smartphones / mobile telephones' },
-  { code: '84713010', desc: 'Personal computers / laptops' },
-  { code: '61091000', desc: 'T-shirts, singlets, cotton knitted' },
-  { code: '30049099', desc: 'Medicaments / pharmaceuticals' },
-  { code: '85287200', desc: 'Colour TV monitors / displays' },
-  { code: '87032291', desc: 'Motor cars, petrol 1000-1500cc' },
-  { code: '40111000', desc: 'New pneumatic rubber tyres' },
-  { code: '90183900', desc: 'Medical instruments / diagnostic' },
-  { code: '10063000', desc: 'Semi-milled or wholly milled rice' },
-  { code: '01012100', desc: 'Live horses / breeding stock' },
-  { code: '72104900', desc: 'Flat-rolled zinc plated iron/steel' },
-  { code: '39201090', desc: 'Plates/sheets polymer of ethylene' },
-  { code: '94036000', desc: 'Wooden furniture' },
-  { code: '17019900', desc: 'Refined sugar' },
-  { code: '02071200', desc: 'Frozen chicken' },
-]
 
 const PORTS = [
   'JNPT Nhava Sheva',
@@ -84,6 +66,7 @@ export default function NewShipmentPanel({ open, onClose }) {
   const [error, setError] = useState('')
 
   const queryClient = useQueryClient()
+  const hsCodes = useHSCodes({ enabled: open })
   const createShipment = useCreateShipment()
   const createDeclaration = useCreateDeclaration()
   const suggestHS = useSuggestHSCode()
@@ -407,9 +390,9 @@ export default function NewShipmentPanel({ open, onClose }) {
                         onChange={e => setDeclData(p => ({ ...p, hs_code: e.target.value }))}
                       />
                       <datalist id="common-hs-codes">
-                        {COMMON_HS_CODES.map(item => (
-                          <option key={item.code} value={item.code}>
-                            {item.code} — {item.desc}
+                        {(hsCodes.data || []).map(item => (
+                          <option key={item.hs_code} value={item.hs_code}>
+                            {item.hs_code} — {item.description}
                           </option>
                         ))}
                       </datalist>

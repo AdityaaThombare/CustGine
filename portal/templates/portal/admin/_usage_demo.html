@@ -1,0 +1,170 @@
+<section class="card portal-usage-demo" id="usage-demo-panel"
+         data-url="{% url 'portal:admin_usage_demo' %}" aria-labelledby="usage-demo-title">
+  <div class="portal-usage-demo-head">
+    <div>
+      <h2 id="usage-demo-title">50-second live usage analysis</h2>
+      <p class="muted">Watch five non-admin roles file shipments, update and remove a sample declaration, and complete their workflows.</p>
+    </div>
+    <span class="demo-status" id="usage-demo-status" aria-live="polite">READY</span>
+  </div>
+  <div class="demo-progress-row">
+    <div class="demo-progress" role="progressbar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="50" aria-valuenow="0">
+      <span id="usage-demo-progress"></span>
+    </div>
+    <span id="usage-demo-time">0s / 50s</span>
+  </div>
+  <p class="muted small" id="usage-demo-next" aria-live="polite">Start analysis to see role-based changes appear here and in the dashboard graphs.</p>
+  <div class="demo-actors" id="usage-demo-actors" aria-label="Simulated user roles"></div>
+  <div class="demo-controls">
+    <button class="btn primary" id="usage-demo-start" type="button">Start analysis</button>
+    <button class="btn" id="usage-demo-pause" type="button" hidden>Pause</button>
+    <button class="btn" id="usage-demo-stop" type="button" hidden>Stop</button>
+    <span class="muted small">All actions are saved. Payments are sandbox only.</span>
+  </div>
+  <div class="demo-feed" id="usage-demo-feed" aria-label="Live analysis activity" aria-live="polite">
+    <p class="muted small">Waiting for an analysis run.</p>
+  </div>
+  <form hidden id="usage-demo-csrf">{% csrf_token %}</form>
+</section>
+
+<script>
+(() => {
+  const panel = document.getElementById('usage-demo-panel');
+  if (!panel) return;
+  const url = panel.dataset.url;
+  const csrf = panel.querySelector('[name=csrfmiddlewaretoken]').value;
+  const startButton = document.getElementById('usage-demo-start');
+  const pauseButton = document.getElementById('usage-demo-pause');
+  const stopButton = document.getElementById('usage-demo-stop');
+  const statusNode = document.getElementById('usage-demo-status');
+  const progressNode = document.getElementById('usage-demo-progress');
+  const progressBar = panel.querySelector('[role=progressbar]');
+  const timeNode = document.getElementById('usage-demo-time');
+  const nextNode = document.getElementById('usage-demo-next');
+  const actorsNode = document.getElementById('usage-demo-actors');
+  const feedNode = document.getElementById('usage-demo-feed');
+  let eventSignature = '';
+  let busy = false;
+
+  function paintFeed(events) {
+    if (!events.length) {
+      feedNode.replaceChildren(Object.assign(document.createElement('p'), { className: 'muted small', textContent: 'Preparing role accounts and shipments…' }));
+      return;
+    }
+    const rows = [...events].reverse().map((event) => {
+      const row = document.createElement('article');
+      row.className = 'demo-event';
+      const title = document.createElement('strong');
+      title.textContent = `${event.actor_name} · ${event.role}`;
+      const action = document.createElement('p');
+      action.textContent = `${event.action}${event.shipment_ref ? ` · ${event.shipment_ref}` : ''}`;
+      const detail = document.createElement('small');
+      detail.textContent = event.detail || '';
+      row.append(title, action);
+      if (event.detail) row.append(detail);
+      return row;
+    });
+    feedNode.replaceChildren(...rows);
+  }
+
+  function paintDashboard(data) {
+    if (!data) return;
+    document.querySelectorAll('.kpis .kpi').forEach((card, index) => {
+      const values = data.kpis?.[index];
+      if (!values) return;
+      const value = card.querySelector('.v');
+      const sub = card.querySelector('.s');
+      if (value) value.textContent = values[1];
+      if (sub) sub.textContent = values[2];
+    });
+    const chartIds = { volume: 'ch-vol', status: 'ch-status', revenue: 'ch-rev', clearance: 'ch-clr', inspection: 'ch-ins', risk: 'ch-risk' };
+    Object.entries(chartIds).forEach(([key, chartId]) => {
+      const chart = window.customsCharts?.[chartId];
+      const config = data.charts?.[key];
+      if (!chart || !config) return;
+      chart.data.labels = config.labels;
+      const source = config.datasets || [{ label: '', data: config.data }];
+      chart.data.datasets = source.map((dataset, index) => ({ ...(chart.data.datasets[index] || {}), ...dataset }));
+      chart.update('none');
+    });
+  }
+
+  async function refreshDashboard() {
+    try {
+      const response = await fetch(`${url}?metrics=1`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (response.ok) paintDashboard((await response.json()).dashboard);
+    } catch (_) { /* The activity feed continues polling and reports its own errors. */ }
+  }
+
+  function paint(payload) {
+    const session = payload.session;
+    const active = session && ['RUNNING', 'PAUSED'].includes(session.status);
+    const status = session?.status || 'READY';
+    statusNode.textContent = status;
+    statusNode.className = `demo-status status-${status.toLowerCase()}`;
+    const elapsed = Math.floor(session?.elapsed_seconds || 0);
+    const percent = Math.min(100, ((session?.elapsed_seconds || 0) / 50) * 100);
+    progressNode.style.width = `${percent}%`;
+    progressBar.setAttribute('aria-valuenow', String(elapsed));
+    timeNode.textContent = `${elapsed}s / 50s`;
+    startButton.disabled = Boolean(active || busy);
+    pauseButton.hidden = !session?.is_owner || !active;
+    pauseButton.textContent = status === 'PAUSED' ? 'Resume' : 'Pause';
+    stopButton.hidden = !session?.is_owner || !active;
+    nextNode.textContent = active
+      ? (status === 'PAUSED' ? 'Analysis paused. Resume to continue.' : `Next: ${session.next_task || 'Updating the workflow…'}`)
+      : (session?.error ? `Analysis failed: ${session.error}` : 'Start analysis to see role-based changes appear here and in the dashboard graphs.');
+    actorsNode.replaceChildren(...Object.entries(session?.actors || {}).map(([role, name]) => {
+      const tag = document.createElement('span');
+      tag.textContent = `${name} · ${role.replaceAll('_', ' ')}`;
+      return tag;
+    }));
+    const events = session?.events || [];
+    paintFeed(events);
+    const signature = `${session?.id || 0}:${status}:${events.map((event) => event.id).join(',')}`;
+    if (signature !== eventSignature && session) {
+      eventSignature = signature;
+      refreshDashboard();
+    }
+  }
+
+  async function refresh() {
+    if (busy) return;
+    try {
+      const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || 'Could not load live analysis.');
+      paint(payload);
+    } catch (error) {
+      nextNode.textContent = error.message || 'Could not reach the live analysis service.';
+    }
+  }
+
+  async function send(action) {
+    if (busy) return;
+    busy = true;
+    startButton.disabled = true;
+    try {
+      const response = await fetch(url, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'X-CSRFToken': csrf, Accept: 'application/json' },
+        body: new URLSearchParams({ action }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || 'The requested analysis action failed.');
+      paint(payload);
+    } catch (error) {
+      nextNode.textContent = error.message || 'Could not reach the live analysis service.';
+    } finally {
+      busy = false;
+      refresh();
+    }
+  }
+
+  startButton.addEventListener('click', () => send('start'));
+  pauseButton.addEventListener('click', () => send(pauseButton.textContent === 'Resume' ? 'resume' : 'pause'));
+  stopButton.addEventListener('click', () => send('stop'));
+  refresh();
+  window.setInterval(refresh, 1200);
+})();
+</script>

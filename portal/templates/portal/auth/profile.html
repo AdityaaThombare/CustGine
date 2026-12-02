@@ -1,0 +1,14 @@
+{% extends "portal/base.html" %}{% block title %}Profile{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Your profile</h1><p class="muted">{{ request.user.username }} - {{ role_display }}</p></div>
+<div class="actions"><a class="btn" href="{% url 'portal:password_change' %}">Change password</a></div></div>
+<form method="post" novalidate>{% csrf_token %}
+<div class="grid g2">
+<section class="card"><h2>Account</h2>{{ pform.non_field_errors }}
+{% for f in pform %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}
+<p class="small muted">Role: {{ role_display }}. Identity verification: {% if request.user.identity_verified %}verified{% else %}not verified (future e-KYC/DSC integration){% endif %}.</p></section>
+{% if oform %}<section class="card"><h2>Organization</h2>{{ oform.non_field_errors }}
+{% for f in oform %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}
+<p class="small muted">IEC is format-checked only; it is not verified against DGFT.</p></section>{% endif %}
+</div><button class="btn primary" type="submit">Save changes</button></form>
+{% endblock %}

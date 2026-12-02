@@ -1,63 +1,54 @@
-"""
-Inference wrapper for the clearance-time ETA model
-(see ml_training/train_clearance_model.py) — a RandomForestRegressor
-predicting expected days-to-clearance for a shipment, shown to
-importers/exporters for logistics planning.
+"""Inference wrapper for the clearance-time estimate
+(training lives in customs/ml/training/clearance.py).
+
+The output is an ESTIMATE with an empirical band (split-conformal, calibrated
+on a held-out validation set), never a guaranteed delivery date.
 """
 import logging
-import os
-from pathlib import Path
+import time
 
-import joblib
-import numpy as np
+import pandas as pd
+from django.utils import timezone
+
+from customs.ml.common import load_bundle
+from customs.ml.training.clearance import FEATURES, MIN_DAYS
 
 logger = logging.getLogger("customs.ml")
 
-ARTIFACT_FILENAME = "clearance_time_rf.joblib"
-_bundle_cache = None
+FALLBACK_VERSION = "heuristic_fallback_v1"
 
 
-def _artifact_path():
-    env_dir = os.environ.get("ML_ARTIFACTS_DIR")
-    if env_dir and Path(env_dir).exists():
-        return Path(env_dir) / ARTIFACT_FILENAME
-    return Path(__file__).resolve().parent / "artifacts" / ARTIFACT_FILENAME
-
-
-def _load_bundle():
-    global _bundle_cache
-    if _bundle_cache is not None:
-        return _bundle_cache
-    path = _artifact_path()
-    if path.exists():
-        _bundle_cache = joblib.load(path)
-        logger.info("Loaded clearance-time model from %s", path)
-    else:
-        _bundle_cache = None
-        logger.warning("Clearance-time model artifact not found at %s — using heuristic fallback.", path)
-    return _bundle_cache
-
-
-def _encode_category(bundle, field, value):
-    mapping = bundle["category_maps"][field]
-    return mapping.get(value, mapping.get("__unknown__", 0))
-
-
-def predict_clearance_days(shipment, risk_score: float) -> dict:
-    bundle = _load_bundle()
-    is_restricted = any(d.hs_code.is_restricted for d in shipment.declarations.all())
-    month = shipment.created_at.month if shipment.created_at else 1
+def predict_clearance_days(shipment, risk_score: float, risk_threshold: float = 0.85) -> dict:
+    t0 = time.perf_counter()
+    bundle, status = load_bundle("clearance")
+    is_restricted = any(d.hs_code.is_restricted for d in shipment.declarations.select_related("hs_code"))
+    month = (shipment.created_at or timezone.now()).month
+    factors = []
+    if is_restricted:
+        factors.append("Restricted goods need extra agency clearance, which adds time.")
+    if risk_score >= risk_threshold:
+        factors.append("A high risk score usually means an inspection, which adds time.")
+    factors.append(f"Port: {shipment.port_of_entry}; direction: {shipment.get_direction_display().lower()}.")
 
     if bundle is None:
-        # heuristic fallback: base days + penalties for risk/restriction
-        base = 3.0
-        base += 4.0 * risk_score
-        base += 2.0 if is_restricted else 0.0
-        return {"predicted_days": round(base, 1), "model_version": "heuristic_fallback_v0"}
+        days = 3.0 + 4.0 * risk_score + (2.0 if is_restricted else 0.0)
+        return {"predicted_days": round(days, 1), "low": round(days * 0.7, 1), "high": round(days * 1.5, 1),
+                "model_version": FALLBACK_VERSION, "is_fallback": True, "fallback_reason": status["reason"],
+                "factors": factors, "latency_ms": (time.perf_counter() - t0) * 1000,
+                "note": "Rough heuristic - the trained estimator is unavailable."}
 
-    port_enc = _encode_category(bundle, "port_of_entry", shipment.port_of_entry)
-    origin_enc = _encode_category(bundle, "origin_country", shipment.origin_country)
-
-    x = np.array([[port_enc, origin_enc, float(is_restricted), risk_score, month]])
-    pred = bundle["model"].predict(x)[0]
-    return {"predicted_days": round(float(max(pred, 0.5)), 1), "model_version": bundle.get("version", "rf_v1")}
+    row = pd.DataFrame([{
+        "port_of_entry": shipment.port_of_entry, "origin_country": shipment.origin_country,
+        "direction": shipment.direction, "is_restricted": float(is_restricted),
+        "risk_score": float(risk_score), "month": month,
+    }])[FEATURES]
+    pred = max(float(bundle["pipeline"].predict(row)[0]), MIN_DAYS)
+    q = bundle["interval"]["q80"]
+    note = "Estimate only - not a guaranteed date. The range is where about 80% of comparable past cases fell."
+    unseen = shipment.port_of_entry not in bundle["known_ports"] or shipment.origin_country not in bundle["known_origins"]
+    if unseen:
+        q *= 1.5
+        factors.append("This port or country was not seen when the model was trained, so the range is widened.")
+    return {"predicted_days": round(pred, 1), "low": round(max(pred - q, MIN_DAYS), 1), "high": round(pred + q, 1),
+            "model_version": bundle["meta"]["version"], "is_fallback": False, "fallback_reason": "",
+            "factors": factors, "latency_ms": (time.perf_counter() - t0) * 1000, "note": note}

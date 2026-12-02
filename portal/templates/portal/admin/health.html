@@ -1,0 +1,15 @@
+{% extends "portal/base.html" %}{% load portal_tags %}{% block title %}System health{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>System health</h1><p class="muted">Overall status: <span class="badge {% if health.status == 'ok' %}ok{% elif health.status == 'degraded' %}warn{% else %}bad{% endif %}">{{ health.status }}</span>. The same checks are served at <code>/healthz</code>.</p></div></div>
+<section class="card"><h2>Dependencies</h2><ul>{% for k, v in health.checks.items %}<li><strong>{{ k }}</strong>: {% if v is True %}<span class="badge ok">ok</span>{% elif v is False %}<span class="badge bad">failing</span>{% else %}<span class="badge neutral">not applicable</span>{% endif %}</li>{% endfor %}</ul>
+{% if eager %}<p class="small muted">Celery runs in eager (inline) mode in this environment, so no separate worker or broker is in use.</p>{% endif %}</section>
+<div class="grid g2">
+<section class="card"><h2>Background tasks</h2><div class="table-wrap"><table><thead><tr><th>Task</th><th>Status</th><th>Runs</th><th>Avg ms</th></tr></thead><tbody>
+{% for r in summary %}<tr><td>{{ r.name }}</td><td><span class="badge {{ r.status|status_class }}">{{ r.status }}</span></td><td>{{ r.n }}</td><td>{{ r.avg|floatformat:0 }}</td></tr>{% empty %}<tr><td colspan="4" class="muted">No task runs recorded yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>Failed tasks</h2>{% for f in failures %}<div class="callout bad"><span class="small">{{ f.started_at|date:"d M H:i" }} - {{ f.name }} (shipment {{ f.shipment_id|default:"-" }})</span><br>{{ f.error|truncatechars:240 }}</div>{% empty %}<p class="muted">No failures recorded.</p>{% endfor %}</section>
+</div>
+<section class="card"><h2>ML inference</h2><ul>
+{% for m in monitor.models %}<li>{{ m.label }}: {{ m.predictions }} predictions in {{ monitor.window_days }} days, {{ m.fallback }} using a fallback{% if m.avg_latency_ms is not None %}, average {{ m.avg_latency_ms|floatformat:1 }} ms{% endif %}.</li>{% endfor %}
+<li>Shipments with no risk prediction: <strong>{{ monitor.unscored_shipments }}</strong></li></ul>
+<p class="small"><a href="{% url 'portal:admin_models' %}">Open model performance &rarr;</a></p></section>
+{% endblock %}

@@ -27,3 +27,14 @@ Thumbs.db
 # Trained model artifacts are intentionally NOT ignored here — this repo
 # ships pre-trained demo artifacts in customs/ml/artifacts/ so the app works
 # out of the box. If you retrain, just overwrite them in place.
+
+# uploaded private documents (never commit)
+private_media/
+backups/
+private_media_test/
+
+.env.*
+!.env.example
+
+# local demo credentials (never commit)
+DEMO_LOGINS.txt

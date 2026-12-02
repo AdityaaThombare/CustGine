@@ -1,0 +1,14 @@
+{% extends "portal/base.html" %}{% load portal_tags %}
+{% block title %}Officer dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Officer workspace</h1><p class="muted">High-risk flags and overdue cases are surfaced first. Every decision here is yours; the models only prioritise.</p></div>
+<div class="actions"><a class="btn primary" href="{% url 'portal:officer_queue' %}">Open assessment queue</a></div></div>
+{% include "portal/_kpis.html" %}
+<div class="grid g-side">
+<section class="card flush"><div class="card-head" style="padding:1rem 1rem 0"><h2>Next up (priority order)</h2></div>
+  {% include "portal/_ship_table.html" with rows=top staff=True empty_title="Queue is clear" empty_text="No shipments are waiting for assessment." %}</section>
+<section class="card"><h2>All shipments by status</h2><div class="chart-box"><canvas data-chart="c1" data-type="doughnut" aria-label="Shipments by status"></canvas></div>{{ chart|json_script:"c1" }}
+<p class="small muted">You currently hold {{ my_open }} open case{{ my_open|pluralize }}.</p></section>
+</div>
+{% endblock %}
+{% block scripts_lib %}{% include "portal/_chart_lib.html" %}{% endblock %}

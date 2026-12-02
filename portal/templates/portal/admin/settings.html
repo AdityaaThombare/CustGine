@@ -1,0 +1,8 @@
+{% extends "portal/base.html" %}{% block title %}Risk settings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Risk &amp; workflow settings</h1><p class="muted">Validated values. Each change is stored with your name and written to the audit log.</p></div></div>
+{% for i in items %}<section class="card"><h2>{{ i.label }}</h2><p class="muted">{{ i.help }}</p>
+<form class="inline-form" method="post" data-confirm="Change {{ i.label }}? This takes effect for new screenings immediately.">{% csrf_token %}<input type="hidden" name="key" value="{{ i.key }}">
+<label for="v-{{ i.key }}" class="small">Value ({{ i.min }} to {{ i.max }})</label><input id="v-{{ i.key }}" name="value" type="number" step="any" min="{{ i.min }}" max="{{ i.max }}" value="{{ i.value }}" required><button class="btn primary" type="submit">Save</button></form>
+<p class="small muted">{% if i.is_default %}Using the deployment default.{% else %}Last changed by {{ i.updated_by.username|default:"unknown" }} on {{ i.updated_at|date:"d M Y H:i" }}.{% endif %}</p></section>{% endfor %}
+{% endblock %}

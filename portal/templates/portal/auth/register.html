@@ -1,0 +1,13 @@
+{% extends "portal/auth/auth_base.html" %}
+{% block title %}Register{% endblock %}{% block wide %}wide{% endblock %}
+{% block body %}
+<h1>Create an importer / exporter account</h1>
+<p class="muted">Staff accounts are not available here.</p>
+<form method="post" novalidate>{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="grid g2">
+  {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text|safe }}</span>{% endif %}{{ f.errors }}</div>{% endfor %}
+  </div>
+  <button class="btn primary" type="submit">Create account</button> <a class="btn" href="{% url 'portal:login' %}">Back to sign in</a>
+</form>
+{% endblock %}

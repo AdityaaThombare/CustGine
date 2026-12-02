@@ -1,0 +1,14 @@
+{% extends "portal/base.html" %}{% load portal_tags %}
+{% block title %}Analyst dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>DRI analyst workspace</h1><p class="muted">Alerts are anomalies, not accusations. Your reasoning is what turns an alert into a decision.</p></div>
+<div class="actions"><a class="btn primary" href="{% url 'portal:analyst_queue' %}">Risk-review queue</a><a class="btn" href="{% url 'portal:analyst_models' %}">Model performance</a></div></div>
+{% include "portal/_kpis.html" %}
+<div class="grid g-side">
+<section class="card flush"><div class="card-head" style="padding:1rem 1rem 0"><h2>Highest-scoring open alerts</h2></div>
+{% include "portal/_ship_table.html" with rows=top staff=True empty_title="No open alerts" empty_text="Every flagged shipment has been reviewed." %}</section>
+<section class="card"><h2>Risk-score distribution</h2><div class="chart-box"><canvas data-chart="c1" data-type="bar" data-label="Shipments" aria-label="Risk score distribution"></canvas></div>{{ chart|json_script:"c1" }}
+<p class="small muted">Flag threshold: {{ threshold|floatformat:2 }} (changed only by an administrator, audited).</p></section>
+</div>
+{% endblock %}
+{% block scripts_lib %}{% include "portal/_chart_lib.html" %}{% endblock %}

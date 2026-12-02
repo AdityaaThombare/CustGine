@@ -1,42 +1,31 @@
+"""DRF permission classes. Deny by default: each class names the exact roles
+it admits (superusers count as ADMIN). Object-level scoping is done in the
+querysets (customs.services.access) so that out-of-scope objects 404."""
 from rest_framework import permissions
+
 from .models import User
 
-
-class IsImporterExporterOwner(permissions.BasePermission):
-    """Importers/exporters may only access their own shipments; staff roles
-    (customs officer, inspector, DRI analyst, admin) see everything."""
-
-    STAFF_ROLES = {
-        User.Role.CUSTOMS_OFFICER, User.Role.INSPECTOR,
-        User.Role.DRI_ANALYST, User.Role.ADMIN,
-    }
-
-    def has_permission(self, request, view):
-        return bool(request.user and request.user.is_authenticated)
-
-    def has_object_permission(self, request, view, obj):
-        user = request.user
-        if user.is_superuser or user.role in self.STAFF_ROLES:
-            return True
-        shipment = obj if hasattr(obj, "importer_exporter") else getattr(obj, "shipment", None)
-        if shipment is None and hasattr(obj, "declaration"):
-            shipment = getattr(obj.declaration, "shipment", None)
-        return shipment is not None and shipment.importer_exporter_id == user.id
+R = User.Role
 
 
-class IsCustomsOfficer(permissions.BasePermission):
-    def has_permission(self, request, view):
-        u = request.user
-        return bool(u and u.is_authenticated and (u.is_superuser or u.role in (User.Role.CUSTOMS_OFFICER, User.Role.ADMIN)))
+def _roles(*names):
+    class _Perm(permissions.BasePermission):
+        allowed = names
+
+        def has_permission(self, request, view):
+            u = request.user
+            return bool(u and u.is_authenticated and u.is_active and u.effective_role in self.allowed)
+
+    return _Perm
 
 
-class IsInspector(permissions.BasePermission):
-    def has_permission(self, request, view):
-        u = request.user
-        return bool(u and u.is_authenticated and (u.is_superuser or u.role in (User.Role.INSPECTOR, User.Role.ADMIN)))
-
-
-class IsDRIAnalystOrAdmin(permissions.BasePermission):
-    def has_permission(self, request, view):
-        u = request.user
-        return bool(u and u.is_authenticated and (u.is_superuser or u.role in (User.Role.DRI_ANALYST, User.Role.ADMIN)))
+IsTrader = _roles(R.IMPORTER_EXPORTER, R.IMPORTER, R.EXPORTER)
+IsCustomsOfficer = _roles(R.CUSTOMS_OFFICER)
+IsInspector = _roles(R.INSPECTOR)
+IsDRIAnalyst = _roles(R.DRI_ANALYST)
+IsAdminRole = _roles(R.ADMIN)
+IsDRIAnalystOrAdmin = _roles(R.DRI_ANALYST, R.ADMIN)
+IsOfficerOrAnalystOrAdmin = _roles(R.CUSTOMS_OFFICER, R.DRI_ANALYST, R.ADMIN)
+IsOfficerOrAdmin = _roles(R.CUSTOMS_OFFICER, R.ADMIN)
+IsInspectorOrOfficerOrAdmin = _roles(R.INSPECTOR, R.CUSTOMS_OFFICER, R.ADMIN)
+IsAnyRole = _roles(R.IMPORTER_EXPORTER, R.IMPORTER, R.EXPORTER, R.CUSTOMS_OFFICER, R.INSPECTOR, R.DRI_ANALYST, R.ADMIN)

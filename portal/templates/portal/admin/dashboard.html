@@ -1,0 +1,10 @@
+{% extends "portal/base.html" %}{% block title %}Administration{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Administration</h1><p class="muted">System-wide view. Django Admin remains available at <a href="/admin/">/admin/</a> as a supplementary tool.</p></div>
+<div class="actions"><a class="btn" href="{% url 'portal:admin_reports' %}">Reports</a><a class="btn" href="{% url 'portal:admin_health' %}">System health</a></div></div>
+{% include "portal/admin/_usage_demo.html" %}
+{% include "portal/_kpis.html" %}
+{% include "portal/admin/_charts.html" %}
+{% if recent_failures %}<section class="card"><h2>Recent background-task failures</h2><ul>{% for f in recent_failures %}<li>{{ f.started_at|date:"d M H:i" }} - {{ f.name }} (shipment {{ f.shipment_id|default:"-" }}): {{ f.error|truncatechars:140 }}</li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}
+{% block scripts_lib %}{% include "portal/_chart_lib.html" %}{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "portal/base.html" %}{% load portal_tags %}{% block title %}Workload{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Workload &amp; assignment</h1><p class="muted">{{ overdue }} shipment{{ overdue|pluralize }} currently past the assessment SLA.</p></div></div>
+<div class="grid g2">
+<section class="card"><h2>Officers</h2><div class="table-wrap"><table><thead><tr><th>Officer</th><th>Open cases</th><th>Cleared</th></tr></thead><tbody>
+{% for o in officers %}<tr><td>{{ o.get_full_name|default:o.username }}</td><td>{{ o.open_cases }}</td><td>{{ o.done }}</td></tr>{% empty %}<tr><td colspan="3" class="muted">No active officers.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card flush"><div class="card-head" style="padding:1rem 1rem 0"><h2>Unassigned shipments</h2></div><div class="table-wrap"><table><thead><tr><th>Shipment</th><th>Status</th><th>Assign to</th></tr></thead><tbody>
+{% for s in page %}<tr><td><a href="{% url 'portal:shipment_detail' s.pk %}">{{ s.shipment_ref }}</a>{% if s.fraud_flag %} <span class="badge bad">flagged</span>{% endif %}</td><td><span class="badge {{ s.status|status_class }}">{{ s.get_status_display }}</span></td>
+<td><form class="inline-form" method="post">{% csrf_token %}<input type="hidden" name="shipment" value="{{ s.pk }}"><select name="officer" aria-label="Officer" required><option value="">Select officer</option>{% for o in officer_list %}<option value="{{ o.pk }}">{{ o.get_full_name|default:o.username }}</option>{% endfor %}</select><button class="btn small" type="submit">Assign</button></form></td></tr>
+{% empty %}<tr><td colspan="3"><div class="empty"><strong>Everything is assigned</strong></div></td></tr>{% endfor %}</tbody></table></div>{% include "portal/_pager.html" %}</section>
+</div>
+{% endblock %}

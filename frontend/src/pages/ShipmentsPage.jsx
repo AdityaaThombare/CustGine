@@ -138,6 +138,7 @@ export default function ShipmentsPage() {
                       >
                         {ship.shipment_ref}
                       </Link>
+                      {ship.is_demo && <span className="demo-record-badge">DEMO</span>}
                     </td>
                     <td>
                       <StatusBadge status={ship.status} />

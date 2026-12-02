@@ -1,0 +1,17 @@
+{% load portal_tags %}
+<div class="table-wrap"><table>
+<thead><tr><th>Reference</th><th>Dir.</th><th>Status</th><th>Port</th><th>Country</th><th>Filed</th><th>Est. days</th>{% if staff %}<th>Risk</th><th>Officer</th>{% endif %}</tr></thead>
+<tbody>
+{% for s in rows %}
+<tr>
+  <td><a href="{% url 'portal:shipment_detail' s.pk %}"><strong>{{ s.shipment_ref }}</strong></a>{% if staff and s.fraud_flag %} <span class="badge bad" title="Model flag: a prompt for review, not a finding">high-risk flag</span>{% endif %}</td>
+  <td>{{ s.get_direction_display }}</td>
+  <td><span class="badge {{ s.status|status_class }}">{{ s.get_status_display }}</span></td>
+  <td>{{ s.port_of_entry }}</td><td>{{ s.origin_country }}</td><td class="nowrap">{{ s.created_at|date:"d M Y" }}</td>
+  <td>{% if s.predicted_clearance_days is not None %}{{ s.predicted_clearance_days|floatformat:1 }}{% else %}-{% endif %}</td>
+  {% if staff %}<td>{% if s.risk_score is not None %}{{ s.risk_score|floatformat:2 }}{% else %}-{% endif %}</td><td>{{ s.assigned_officer.username|default:"-" }}</td>{% endif %}
+</tr>
+{% empty %}
+<tr><td colspan="9"><div class="empty"><strong>{{ empty_title|default:"No shipments to show" }}</strong>{{ empty_text|default:"Nothing matches these filters." }}</div></td></tr>
+{% endfor %}
+</tbody></table></div>

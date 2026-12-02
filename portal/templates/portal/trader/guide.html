@@ -1,0 +1,8 @@
+{% extends "portal/base.html" %}{% block title %}Export compliance guide{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Export compliance guide</h1><p class="muted">What customs expects for an export declaration. Guidance only; rules vary by commodity and destination.</p></div></div>
+<section class="card"><dl class="kv">{% for t, d in guide %}<dt>{{ t }}</dt><dd>{{ d }}</dd>{% endfor %}</dl></section>
+<section class="card"><h2>Restricted commodities in this tariff extract</h2>
+<ul>{% for h in restricted %}<li>{{ h.hs_code }} - {{ h.description }}</li>{% endfor %}</ul>
+<p class="small muted">Restricted codes need a permit/licence document before release. This list is a demonstration extract, not the full tariff.</p></section>
+{% endblock %}

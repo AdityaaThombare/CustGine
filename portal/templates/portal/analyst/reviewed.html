@@ -1,0 +1,9 @@
+{% extends "portal/base.html" %}{% block title %}Reviewed cases{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reviewed cases</h1><p class="muted">Documented analyst decisions on model alerts.</p></div></div>
+<form class="filters" method="get"><div><label for="decision">Decision</label><select id="decision" name="decision"><option value="">All</option>{% for v, l in decisions %}<option value="{{ v }}" {% if params.decision == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div><button class="btn" type="submit">Apply</button></form>
+<section class="card flush"><div class="table-wrap"><table><thead><tr><th>When</th><th>Shipment</th><th>Decision</th><th>Score then</th><th>Model</th><th>Analyst</th><th>Reasoning</th></tr></thead><tbody>
+{% for r in page %}<tr><td class="nowrap">{{ r.created_at|date:"d M Y H:i" }}</td><td><a href="{% url 'portal:shipment_detail' r.shipment_id %}">{{ r.shipment.shipment_ref }}</a></td><td>{{ r.get_decision_display }}</td><td>{{ r.risk_score_at_review|floatformat:2 }}</td><td class="small"><code>{{ r.model_version }}</code></td><td>{{ r.analyst.username }}</td><td class="small">{{ r.notes }}</td></tr>
+{% empty %}<tr><td colspan="7"><div class="empty"><strong>No reviews yet</strong></div></td></tr>{% endfor %}
+</tbody></table></div>{% include "portal/_pager.html" %}</section>
+{% endblock %}

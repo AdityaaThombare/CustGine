@@ -1,0 +1,385 @@
+{
+  "model": "risk",
+  "method": "Isolation Forest (unsupervised, fit on train split only)",
+  "n_train": 7200,
+  "n_val": 2400,
+  "n_test": 2400,
+  "label_use": "Labels are used only to pick the flag threshold + calibration on the validation split and to score the test split; never as features or training targets.",
+  "recommended_threshold": 0.835,
+  "isolation_forest": {
+    "roc_auc": 0.8893526269014549,
+    "pr_auc": 0.6414775694708131,
+    "prevalence": 0.16,
+    "recall_at_top5pct": 0.2265625,
+    "precision_at_top5pct": 0.725,
+    "recall_at_top10pct": 0.4765625,
+    "precision_at_top10pct": 0.7625,
+    "recall_at_top20pct": 0.7630208333333334,
+    "precision_at_top20pct": 0.6104166666666667,
+    "at_recommended_threshold": {
+      "threshold": 0.835,
+      "precision": 0.683291770573566,
+      "recall": 0.7135416666666666,
+      "f1": 0.6980891719745222,
+      "specificity": 0.9370039682539683,
+      "flag_rate": 0.16708333333333333,
+      "confusion_matrix": {
+        "tn": 1889,
+        "fp": 127,
+        "fn": 110,
+        "tp": 274
+      }
+    }
+  },
+  "baselines": {
+    "rule_based": {
+      "roc_auc": 0.9077942863343255,
+      "pr_auc": 0.7591834148754859,
+      "prevalence": 0.16,
+      "recall_at_top5pct": 0.2890625,
+      "precision_at_top5pct": 0.925,
+      "recall_at_top10pct": 0.53125,
+      "precision_at_top10pct": 0.85,
+      "recall_at_top20pct": 0.7994791666666666,
+      "precision_at_top20pct": 0.6395833333333333,
+      "at_val_threshold": {
+        "threshold": 0.5,
+        "precision": 0.7540106951871658,
+        "recall": 0.734375,
+        "f1": 0.7440633245382586,
+        "specificity": 0.9543650793650794,
+        "flag_rate": 0.15583333333333332,
+        "confusion_matrix": {
+          "tn": 1924,
+          "fp": 92,
+          "fn": 102,
+          "tp": 282
+        }
+      }
+    },
+    "supervised_logistic_regression": {
+      "note": "Reference only - uses fraud labels, which real deployments rarely have in clean form.",
+      "roc_auc": 0.7430465133101852,
+      "pr_auc": 0.6324767350854381,
+      "prevalence": 0.16,
+      "recall_at_top5pct": 0.2890625,
+      "precision_at_top5pct": 0.925,
+      "recall_at_top10pct": 0.4869791666666667,
+      "precision_at_top10pct": 0.7791666666666667,
+      "recall_at_top20pct": 0.6588541666666666,
+      "precision_at_top20pct": 0.5270833333333333,
+      "at_val_threshold": {
+        "threshold": 0.642,
+        "precision": 0.6900958466453674,
+        "recall": 0.5625,
+        "f1": 0.6197991391678622,
+        "specificity": 0.9518849206349206,
+        "flag_rate": 0.13041666666666665,
+        "confusion_matrix": {
+          "tn": 1919,
+          "fp": 97,
+          "fn": 168,
+          "tp": 216
+        }
+      }
+    }
+  },
+  "calibration": {
+    "method": "isotonic regression of risk score -> fraud rate, fit on validation split (SYNTHETIC labels)",
+    "brier_calibrated": 0.07439329272435335,
+    "brier_uncalibrated_score": 0.23337948738908182,
+    "brier_prevalence_only": 0.13439999999999996,
+    "bins": [
+      {
+        "score_range": [
+          0.0,
+          0.2
+        ],
+        "n": 464,
+        "observed_fraud_rate": 0.034482758620689655,
+        "mean_calibrated_probability": 0.021202847617690927
+      },
+      {
+        "score_range": [
+          0.2,
+          0.4
+        ],
+        "n": 492,
+        "observed_fraud_rate": 0.02032520325203252,
+        "mean_calibrated_probability": 0.04040404040404041
+      },
+      {
+        "score_range": [
+          0.4,
+          0.6000000000000001
+        ],
+        "n": 465,
+        "observed_fraud_rate": 0.017204301075268817,
+        "mean_calibrated_probability": 0.05279327601908247
+      },
+      {
+        "score_range": [
+          0.6000000000000001,
+          0.8
+        ],
+        "n": 471,
+        "observed_fraud_rate": 0.11677282377919321,
+        "mean_calibrated_probability": 0.0902768883774299
+      },
+      {
+        "score_range": [
+          0.8,
+          1.0
+        ],
+        "n": 508,
+        "observed_fraud_rate": 0.5807086614173228,
+        "mean_calibrated_probability": 0.5827820462851165
+      }
+    ]
+  },
+  "error_analysis": {
+    "by_port": [
+      {
+        "port_of_entry": "Kolkata Port",
+        "n": 427,
+        "fraud_rate": 0.13114754098360656,
+        "flag_rate": 0.16627634660421545,
+        "recall": 0.8392857142857143
+      },
+      {
+        "port_of_entry": "JNPT Nhava Sheva",
+        "n": 421,
+        "fraud_rate": 0.15914489311163896,
+        "flag_rate": 0.17577197149643706,
+        "recall": 0.746268656716418
+      },
+      {
+        "port_of_entry": "ICD Tughlakabad",
+        "n": 412,
+        "fraud_rate": 0.1407766990291262,
+        "flag_rate": 0.16262135922330098,
+        "recall": 0.7931034482758621
+      },
+      {
+        "port_of_entry": "Chennai Port",
+        "n": 397,
+        "fraud_rate": 0.1889168765743073,
+        "flag_rate": 0.1889168765743073,
+        "recall": 0.6933333333333334
+      },
+      {
+        "port_of_entry": "Bengaluru Air Cargo",
+        "n": 376,
+        "fraud_rate": 0.18882978723404256,
+        "flag_rate": 0.1702127659574468,
+        "recall": 0.6619718309859155
+      },
+      {
+        "port_of_entry": "Mundra Port",
+        "n": 367,
+        "fraud_rate": 0.1553133514986376,
+        "flag_rate": 0.1362397820163488,
+        "recall": 0.5614035087719298
+      }
+    ],
+    "by_origin": [
+      {
+        "origin_country": "Germany",
+        "n": 222,
+        "fraud_rate": 0.12612612612612611,
+        "flag_rate": 0.14864864864864866,
+        "recall": 0.7142857142857143
+      },
+      {
+        "origin_country": "UAE",
+        "n": 212,
+        "fraud_rate": 0.16037735849056603,
+        "flag_rate": 0.25,
+        "recall": 0.9117647058823529
+      },
+      {
+        "origin_country": "Japan",
+        "n": 211,
+        "fraud_rate": 0.15165876777251186,
+        "flag_rate": 0.11374407582938388,
+        "recall": 0.65625
+      },
+      {
+        "origin_country": "Singapore",
+        "n": 210,
+        "fraud_rate": 0.1523809523809524,
+        "flag_rate": 0.14761904761904762,
+        "recall": 0.71875
+      },
+      {
+        "origin_country": "Thailand",
+        "n": 207,
+        "fraud_rate": 0.1497584541062802,
+        "flag_rate": 0.12560386473429952,
+        "recall": 0.6451612903225806
+      },
+      {
+        "origin_country": "Bangladesh",
+        "n": 205,
+        "fraud_rate": 0.14634146341463414,
+        "flag_rate": 0.14634146341463414,
+        "recall": 0.6666666666666666
+      },
+      {
+        "origin_country": "USA",
+        "n": 200,
+        "fraud_rate": 0.175,
+        "flag_rate": 0.17,
+        "recall": 0.6857142857142857
+      },
+      {
+        "origin_country": "China",
+        "n": 193,
+        "fraud_rate": 0.17616580310880828,
+        "flag_rate": 0.23834196891191708,
+        "recall": 0.7941176470588235
+      },
+      {
+        "origin_country": "Malaysia",
+        "n": 188,
+        "fraud_rate": 0.18617021276595744,
+        "flag_rate": 0.13829787234042554,
+        "recall": 0.5142857142857142
+      },
+      {
+        "origin_country": "South Korea",
+        "n": 185,
+        "fraud_rate": 0.1783783783783784,
+        "flag_rate": 0.15675675675675677,
+        "recall": 0.6666666666666666
+      },
+      {
+        "origin_country": "UK",
+        "n": 184,
+        "fraud_rate": 0.11413043478260869,
+        "flag_rate": 0.11956521739130435,
+        "recall": 0.7619047619047619
+      },
+      {
+        "origin_country": "Vietnam",
+        "n": 183,
+        "fraud_rate": 0.21311475409836064,
+        "flag_rate": 0.2568306010928962,
+        "recall": 0.8205128205128205
+      }
+    ],
+    "by_direction": [
+      {
+        "direction": "IMPORT",
+        "n": 1928,
+        "fraud_rate": 0.15819502074688796,
+        "flag_rate": 0.1628630705394191,
+        "recall": 0.6983606557377049
+      },
+      {
+        "direction": "EXPORT",
+        "n": 472,
+        "fraud_rate": 0.1673728813559322,
+        "flag_rate": 0.1843220338983051,
+        "recall": 0.7721518987341772
+      }
+    ]
+  },
+  "feature_names": [
+    "log_value_ratio",
+    "origin_country_risk",
+    "importer_prior_flagged_count",
+    "is_restricted"
+  ],
+  "feature_selection": {
+    "criterion": "validation ROC-AUC (test split untouched)",
+    "chosen": "no_absolute_value_or_quantity",
+    "candidates": [
+      {
+        "subset": "all_features",
+        "features": [
+          "log_value_ratio",
+          "log_declared_value",
+          "log_quantity",
+          "origin_country_risk",
+          "importer_prior_flagged_count",
+          "is_restricted"
+        ],
+        "validation_roc_auc": 0.8184162119708995
+      },
+      {
+        "subset": "no_absolute_value_or_quantity",
+        "features": [
+          "log_value_ratio",
+          "origin_country_risk",
+          "importer_prior_flagged_count",
+          "is_restricted"
+        ],
+        "validation_roc_auc": 0.8701559399801588
+      },
+      {
+        "subset": "ratio_origin_history",
+        "features": [
+          "log_value_ratio",
+          "origin_country_risk",
+          "importer_prior_flagged_count"
+        ],
+        "validation_roc_auc": 0.8662716497189153
+      },
+      {
+        "subset": "ratio_only",
+        "features": [
+          "log_value_ratio"
+        ],
+        "validation_roc_auc": 0.8614805514219577
+      }
+    ]
+  },
+  "leakage_controls": [
+    "Reference unit prices are medians from the train split only.",
+    "Origin-country signal is a fixed prior table (reference/country_risk.json), not an average of fraud labels.",
+    "Scaler, forest and score-percentile table are fit on the train split only.",
+    "Training and inference share customs.ml.features.risk_feature_row (parity test)."
+  ],
+  "limitations": [
+    "Synthetic data: results show recovery of simulated patterns, not real fraud-detection accuracy.",
+    "Inspection outcomes in production are biased toward flagged shipments (selection bias).",
+    "Country priors are illustrative placeholders; with a real table the origin feature would behave differently.",
+    "The anomaly score is a ranking aid. It is not a probability of fraud and is not evidence of wrongdoing."
+  ],
+  "version": "risk-v2.20261202-cdd8eb",
+  "trained_at": "2026-12-02T15:34:09+00:00",
+  "dataset": {
+    "name": "synthetic_shipments.csv",
+    "sha256": "cdd8ebedff88254b59e782e4c787131886f0af9d103cb1a093d555a8368d86e6",
+    "rows": 12000,
+    "seed": 42,
+    "generator": "synthetic-v3",
+    "columns": [
+      "shipment_id",
+      "direction",
+      "hs_code",
+      "hs_chapter",
+      "product_description",
+      "origin_country",
+      "port_of_entry",
+      "declared_value_inr",
+      "quantity",
+      "unit_price",
+      "importer_id",
+      "importer_prior_flagged_count",
+      "month",
+      "is_restricted",
+      "is_fraud",
+      "true_hs_unit_price",
+      "clearance_days"
+    ],
+    "synthetic": true,
+    "note": "Entirely simulated data. Metrics describe recovery of simulated patterns, NOT real-world customs fraud detection.",
+    "fraud_rate": 0.16,
+    "sha256_verified": true
+  },
+  "seed": 42,
+  "artifact": "risk_isolation_forest.joblib",
+  "artifact_sha256": "b31c76b89b54fbaecab6d4cf2c2eccc3536170ad6c75b894ed57059dba28728c"
+}

@@ -95,6 +95,7 @@ export default function ShipmentDetailPage() {
         <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--text-primary)', fontSize: '1.05rem' }}>
           {ship.shipment_ref}
         </span>
+        {ship.is_demo && <span className="demo-record-badge">DEMO DATA</span>}
         <StatusBadge status={ship.status} />
 
         {ship.fraud_flag && (

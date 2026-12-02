@@ -1,227 +1,106 @@
-"""
-Enhanced Django views for Customs Clearance Engine with dashboard and visualizations.
-Add these views to your customs/views.py or create a new dashboards/views.py
-
-Features:
-- Dashboard with overview statistics
-- Charts (donut, bar, line) using Chart.js
-- Shipment status breakdown
-- Risk analysis
-- Payment analytics
-- Performance metrics
-"""
-
+"""Statistics endpoints (/api/statistics/...). Every aggregate is computed over
+the caller's visible shipments, so an importer sees only their organisation's
+figures and staff see the roles' scope. Risk statistics are staff-only."""
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import Count, Sum, Avg, Q
+from django.db.models import Avg, Count, Q, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from customs.models import (
-    Shipment, Declaration, Inspection, Payment, 
-    DutyAssessment
-)
+from customs.models import DutyAssessment, Declaration, Inspection, Payment, Shipment
+from customs.permissions import IsAnyRole, IsOfficerOrAnalystOrAdmin
+from customs.services import access
+from customs.services.config import get_setting
+
+S = Shipment.Status
 
 
-
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@api_view(["GET"])
+@permission_classes([IsAnyRole])
 def shipment_statistics(request):
-    """
-    API endpoint for shipment statistics.
-    URL: /api/statistics/shipments/
-    """
+    """GET /api/statistics/shipments/"""
+    qs = access.visible_shipments(request.user)
     today = timezone.now().date()
-    last_30_days = today - timedelta(days=30)
-    
-    total = Shipment.objects.count()
-    cleared = Shipment.objects.filter(status=Shipment.Status.CLEARED).count()
-    today_count = Shipment.objects.filter(created_at__date=today).count()
-    pending = Shipment.objects.filter(
-        status__in=[
-            Shipment.Status.FILED,
-            Shipment.Status.UNDER_ASSESSMENT,
-            Shipment.Status.INSPECTION_PENDING,
-            Shipment.Status.DUTY_PENDING,
-        ]
-    ).count()
-    
-    clearance_rate = (cleared / total * 100) if total > 0 else 0
-    
-    status_breakdown = list(Shipment.objects.values('status').annotate(count=Count('id')))
-    
-    total_value = Declaration.objects.aggregate(
-        total=Sum('declared_value_inr')
-    )['total'] or Decimal('0')
-    
-    # 30-day timeline
-    qs = Shipment.objects.filter(created_at__date__gte=last_30_days)\
-        .annotate(day=TruncDate('created_at'))\
-        .values('day').annotate(count=Count('id'))
-    counts_by_date = {item['day']: item['count'] for item in qs if item['day']}
-    daily = [
-        {'date': (today - timedelta(days=i)).isoformat(), 'count': counts_by_date.get(today - timedelta(days=i), 0)}
-        for i in range(29, -1, -1)
-    ]
-    
+    last_30 = today - timedelta(days=30)
+    total = qs.count()
+    cleared = qs.filter(status=S.CLEARED).count()
+    pending = qs.filter(status__in=[S.FILED, S.UNDER_ASSESSMENT, S.MORE_INFO_REQUIRED, S.INSPECTION_PENDING, S.DUTY_PENDING, S.DUTY_PAID]).count()
+    by_status = list(qs.values("status").annotate(count=Count("id")))
+    total_value = Declaration.objects.filter(shipment__in=qs.values("pk")).aggregate(t=Sum("declared_value_inr"))["t"] or Decimal("0")
+    counts = {r["day"]: r["count"] for r in
+              qs.filter(created_at__date__gte=last_30).annotate(day=TruncDate("created_at")).values("day").annotate(count=Count("id")) if r["day"]}
+    daily = [{"date": (today - timedelta(days=i)).isoformat(), "count": counts.get(today - timedelta(days=i), 0)} for i in range(29, -1, -1)]
     return Response({
-        'total': total,
-        'total_shipments': total,
-        'today': today_count,
-        'cleared': cleared,
-        'cleared_shipments': cleared,
-        'pending': pending,
-        'clearance_rate': round(clearance_rate, 1),
-        'total_value': str(total_value),
-        'by_status': status_breakdown,
-        'status_breakdown': status_breakdown,
-        'daily': daily,
+        "total": total, "total_shipments": total, "today": qs.filter(created_at__date=today).count(),
+        "cleared": cleared, "cleared_shipments": cleared, "pending": pending,
+        "clearance_rate": round(cleared / total * 100, 1) if total else 0,
+        "total_value": str(total_value), "by_status": by_status, "status_breakdown": by_status, "daily": daily,
     })
 
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@api_view(["GET"])
+@permission_classes([IsOfficerOrAnalystOrAdmin])
 def risk_analytics(request):
-    """
-    API endpoint for risk analytics.
-    URL: /api/statistics/risk/
-    """
-    low_risk = Shipment.objects.filter(risk_score__lt=0.35).count()
-    med_risk = Shipment.objects.filter(risk_score__gte=0.35, risk_score__lt=0.65).count()
-    high_risk = Shipment.objects.filter(risk_score__gte=0.65).count()
-    flagged_count = Shipment.objects.filter(fraud_flag=True).count()
-
-    low_avg = Shipment.objects.filter(risk_score__lt=0.35).aggregate(avg=Avg('risk_score'))['avg'] or 0.15
-    med_avg = Shipment.objects.filter(risk_score__gte=0.35, risk_score__lt=0.65).aggregate(avg=Avg('risk_score'))['avg'] or 0.50
-    high_avg = Shipment.objects.filter(risk_score__gte=0.65).aggregate(avg=Avg('risk_score'))['avg'] or 0.85
-
-    risk_data = [
-        {'risk_category': 'LOW', 'count': low_risk, 'avg_score': round(float(low_avg), 3)},
-        {'risk_category': 'MEDIUM', 'count': med_risk, 'avg_score': round(float(med_avg), 3)},
-        {'risk_category': 'HIGH', 'count': high_risk, 'avg_score': round(float(high_avg), 3)},
-    ]
-    
+    """GET /api/statistics/risk/ - staff only (importers never see risk data)."""
+    qs = access.visible_shipments(request.user)
+    thr = get_setting("RISK_SCORE_INSPECTION_THRESHOLD")
+    mid = round(thr * 0.55, 3)
+    bands = [("LOW", Q(risk_score__lt=mid)), ("MEDIUM", Q(risk_score__gte=mid, risk_score__lt=thr)), ("HIGH", Q(risk_score__gte=thr))]
+    dist = []
+    for name, cond in bands:
+        sub = qs.filter(cond)
+        dist.append({"risk_category": name, "count": sub.count(), "avg_score": round(float(sub.aggregate(a=Avg("risk_score"))["a"] or 0), 3)})
+    c = {d["risk_category"]: d["count"] for d in dist}
     return Response({
-        'low': low_risk,
-        'medium': med_risk,
-        'high': high_risk,
-        'flagged': flagged_count,
-        'risk_distribution': list(risk_data),
-        'high_risk_shipments': high_risk,
-        'average_risk_score': float(
-            Shipment.objects.aggregate(
-                avg=Avg('risk_score')
-            )['avg'] or 0
-        ),
+        "low": c["LOW"], "medium": c["MEDIUM"], "high": c["HIGH"], "flagged": qs.filter(fraud_flag=True).count(),
+        "risk_distribution": dist, "high_risk_shipments": c["HIGH"], "threshold": thr,
+        "average_risk_score": float(qs.aggregate(a=Avg("risk_score"))["a"] or 0),
     })
 
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@api_view(["GET"])
+@permission_classes([IsAnyRole])
 def payment_analytics(request):
-    """
-    API endpoint for payment analytics.
-    URL: /api/statistics/payments/
-    """
-    payment_data = Payment.objects.values('status').annotate(
-        total=Sum('amount_inr'),
-        count=Count('id')
-    )
-    
-    total_payments = Payment.objects.aggregate(
-        total=Sum('amount_inr')
-    )['total'] or Decimal('0')
-
-    total_collected = Payment.objects.filter(
-        status=Payment.PaymentStatus.COMPLETED
-    ).aggregate(
-        total=Sum('amount_inr')
-    )['total'] or Decimal('0')
-    
+    """GET /api/statistics/payments/ - sandbox payments only; scoped."""
+    pay = Payment.objects.filter(shipment__in=access.visible_shipments(request.user).values("pk"))
+    rows = pay.values("status").annotate(total=Sum("amount_inr"), count=Count("id"))
     return Response({
-        'payment_breakdown': [
-            {
-                'status': p['status'],
-                'total': str(p['total'] or 0),
-                'count': p['count']
-            }
-            for p in payment_data
-        ],
-        'total_amount': str(total_payments),
-        'total_collected': str(total_collected),
+        "payment_breakdown": [{"status": p["status"], "total": str(p["total"] or 0), "count": p["count"]} for p in rows],
+        "total_amount": str(pay.aggregate(t=Sum("amount_inr"))["t"] or Decimal("0")),
+        "total_collected": str(pay.filter(status=Payment.PaymentStatus.COMPLETED).aggregate(t=Sum("amount_inr"))["t"] or Decimal("0")),
+        "sandbox": True,
     })
 
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@api_view(["GET"])
+@permission_classes([IsAnyRole])
 def inspection_analytics(request):
-    """
-    API endpoint for inspection analytics.
-    URL: /api/statistics/inspections/
-    """
-    inspection_data = Inspection.objects.values('result').annotate(
-        count=Count('id')
-    )
-    
-    total_inspections = Inspection.objects.count()
-    passed = Inspection.objects.filter(result=Inspection.Result.PASS_).count()
-    
+    """GET /api/statistics/inspections/"""
+    ins = access.visible_inspections(request.user)
+    total = ins.count()
+    passed = ins.filter(result=Inspection.Result.PASS_).count()
     return Response({
-        'result_breakdown': list(inspection_data),
-        'total_inspections': total_inspections,
-        'pass_rate': (passed / total_inspections * 100) if total_inspections > 0 else 0,
+        "result_breakdown": list(ins.values("result").annotate(count=Count("id"))),
+        "total_inspections": total, "pass_rate": (passed / total * 100) if total else 0,
     })
 
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@api_view(["GET"])
+@permission_classes([IsAnyRole])
 def performance_metrics(request):
-    """
-    API endpoint for performance metrics.
-    URL: /api/statistics/performance/
-    """
+    """GET /api/statistics/performance/"""
+    qs = access.visible_shipments(request.user)
     today = timezone.now().date()
-    last_7_days = today - timedelta(days=7)
-    last_30_days = today - timedelta(days=30)
-    
-    # Weekly metrics
-    weekly_shipments = Shipment.objects.filter(
-        created_at__date__gte=last_7_days
-    ).count()
-    
-    weekly_cleared = Shipment.objects.filter(
-        Q(cleared_at__date__gte=last_7_days) | Q(created_at__date__gte=last_7_days, status=Shipment.Status.CLEARED),
-        status=Shipment.Status.CLEARED
-    ).count()
-    
-    # Monthly metrics
-    monthly_shipments = Shipment.objects.filter(
-        created_at__date__gte=last_30_days
-    ).count()
-    
-    monthly_duty = DutyAssessment.objects.filter(
-        declaration__shipment__created_at__date__gte=last_30_days
-    ).aggregate(total=Sum('duty_amount_inr'))['total'] or Decimal('0')
-
-    avg_days = Shipment.objects.filter(
-        predicted_clearance_days__isnull=False
-    ).aggregate(avg=Avg('predicted_clearance_days'))['avg'] or 3.2
-    
+    d7, d30 = today - timedelta(days=7), today - timedelta(days=30)
+    weekly = qs.filter(created_at__date__gte=d7).count()
+    weekly_cleared = qs.filter(status=S.CLEARED, cleared_at__date__gte=d7).count()
+    monthly_duty = DutyAssessment.objects.filter(declaration__shipment__in=qs.filter(created_at__date__gte=d30).values("pk")).aggregate(t=Sum("duty_amount_inr"))["t"] or Decimal("0")
+    avg_days = qs.filter(predicted_clearance_days__isnull=False).aggregate(a=Avg("predicted_clearance_days"))["a"]
     return Response({
-        'avg_days': round(float(avg_days), 1),
-        'weekly': {
-            'shipments': weekly_shipments,
-            'cleared': weekly_cleared,
-            'clearance_rate': (weekly_cleared / weekly_shipments * 100) if weekly_shipments > 0 else 0,
-        },
-        'monthly': {
-            'shipments': monthly_shipments,
-            'total_duty': str(monthly_duty),
-        },
+        "avg_days": round(float(avg_days), 1) if avg_days is not None else None,
+        "weekly": {"shipments": weekly, "cleared": weekly_cleared, "clearance_rate": (weekly_cleared / weekly * 100) if weekly else 0},
+        "monthly": {"shipments": qs.filter(created_at__date__gte=d30).count(), "total_duty": str(monthly_duty)},
     })

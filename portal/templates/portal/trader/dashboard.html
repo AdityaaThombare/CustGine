@@ -1,0 +1,25 @@
+{% extends "portal/base.html" %}{% load portal_tags %}
+{% block title %}{{ cfg.title }} dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ cfg.title }} dashboard</h1><p class="muted">{{ cfg.intro }}</p></div>
+<div class="actions"><a class="btn primary" href="{% if direction == 'IMPORT' %}{% url 'portal:importer_new' %}{% else %}{% url 'portal:exporter_new' %}{% endif %}">{{ cfg.new_label }}</a>
+<a class="btn" href="{% if direction == 'IMPORT' %}{% url 'portal:importer_shipments' %}{% else %}{% url 'portal:exporter_shipments' %}{% endif %}?export=csv">Export CSV</a></div></div>
+{% include "portal/_kpis.html" %}
+{% if attention %}
+<section class="card"><h2>Needs your attention</h2>
+{% for s in attention %}<div class="callout {% if s.status == 'MORE_INFO_REQUIRED' %}warn{% endif %}"><a href="{% url 'portal:shipment_detail' s.pk %}"><strong>{{ s.shipment_ref }}</strong></a> -
+  {% if s.status == 'MORE_INFO_REQUIRED' %}the customs officer needs more information from you.{% else %}duty is payable (sandbox payment).{% endif %}</div>{% endfor %}
+</section>{% endif %}
+<div class="grid g2">
+<section class="card"><h2>Shipments by status</h2><div class="chart-box"><canvas data-chart="c-status" data-type="doughnut" aria-label="Shipments by status"></canvas></div>{{ chart|json_script:"c-status" }}</section>
+<section class="card"><h2>Filed per month</h2><div class="chart-box"><canvas data-chart="c-month" data-type="bar" data-label="Shipments" aria-label="Shipments filed per month"></canvas></div>{{ monthly|json_script:"c-month" }}</section>
+</div>
+<div class="grid g-side">
+<section class="card flush"><div class="card-head" style="padding:1rem 1rem 0"><h2>Recent {{ cfg.noun }}s</h2></div>
+  {% include "portal/_ship_table.html" with rows=recent empty_title="Nothing filed yet" empty_text="File your first shipment to see it here." %}</section>
+<section class="card"><h2>Estimated clearance</h2>
+  {% for s in eta %}<p><a href="{% url 'portal:shipment_detail' s.pk %}">{{ s.shipment_ref }}</a><br><span class="muted small">about {{ s.predicted_clearance_days|floatformat:1 }} days (typically {{ s.predicted_clearance_low|floatformat:1 }}-{{ s.predicted_clearance_high|floatformat:1 }}) - an estimate, not a guarantee</span></p>
+  {% empty %}<p class="muted">No estimates yet.</p>{% endfor %}</section>
+</div>
+{% endblock %}
+{% block scripts_lib %}{% include "portal/_chart_lib.html" %}{% endblock %}

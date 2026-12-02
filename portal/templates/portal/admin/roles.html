@@ -1,0 +1,8 @@
+{% extends "portal/base.html" %}{% block title %}Roles &amp; permissions{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Roles &amp; permissions</h1><p class="muted">What each role can do. Enforced on the server (and for money/workflow rules, again in PostgreSQL); hiding a button is never the control.</p></div></div>
+<section class="card flush"><div class="table-wrap"><table><thead><tr><th>Capability</th>{% for v, l in cols %}<th>{{ l }}</th>{% endfor %}</tr></thead><tbody>
+{% for name, cells in matrix %}<tr><td>{{ name }}</td>{% for c in cells %}<td>{% if c == '-' %}<span class="muted">-</span>{% else %}<span class="badge ok">{{ c }}</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div></section>
+<p class="small muted">Roles are assigned on the <a href="{% url 'portal:admin_users' %}">Users</a> page. Administrators cannot assess duty or record inspections; those are officer/inspector actions.</p>
+{% endblock %}

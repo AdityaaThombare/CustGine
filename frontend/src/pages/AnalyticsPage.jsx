@@ -10,7 +10,7 @@ import { useShipmentStats, useRiskStats } from '../api/statistics'
 import { tooltipStyle, STATUS_COLORS, RISK_COLORS, CHART_COLORS } from '../lib/chartConfig'
 
 const ChartCard = ({ title, children, extra }) => (
-  <div className="card flex flex-col">
+  <div className="card chart-card flex flex-col">
     <div className="flex justify-between items-center mb-3">
       <div className="font-semibold text-sm text-primary">
         {title}
@@ -77,15 +77,15 @@ export default function AnalyticsPage() {
               <AreaChart data={revenue} style={{ fontSize: '11px' }} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--success)" stopOpacity={0.35}/>
-                    <stop offset="95%" stopColor="var(--success)" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="var(--chart-6)" stopOpacity={0.45}/>
+                    <stop offset="95%" stopColor="var(--chart-6)" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <XAxis dataKey="month" tick={{ fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`₹${Number(v).toFixed(2)}L`, 'Duty']} />
-                <Area type="monotone" dataKey="revenue" stroke="var(--success)" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" />
+                <Area type="monotone" dataKey="revenue" stroke="var(--chart-6)" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" activeDot={{ r: 5, fill: 'var(--chart-4)', stroke: 'var(--bg-surface)', strokeWidth: 2 }} />
               </AreaChart>
             </ResponsiveContainer>
           )}

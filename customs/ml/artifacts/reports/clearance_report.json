@@ -1,0 +1,148 @@
+{
+  "model": "clearance",
+  "n_train": 7200,
+  "n_val": 2400,
+  "n_test": 2400,
+  "test": {
+    "mae": 1.1950884994106143,
+    "rmse": 1.6163256267379,
+    "r2": 0.4935607118712446
+  },
+  "baselines_test": {
+    "dummy_mean": {
+      "mae": 1.7689537037037033,
+      "rmse": 2.272152304683604,
+      "r2": -0.0007936720819228249
+    },
+    "dummy_median": {
+      "mae": 1.746875,
+      "rmse": 2.322361405983143,
+      "r2": -0.04551262973123338
+    }
+  },
+  "interval_calibration": {
+    "q80": {
+      "half_width_days": 1.7996383840028098,
+      "nominal": 0.8,
+      "empirical_test_coverage": 0.8095833333333333
+    },
+    "q90": {
+      "half_width_days": 2.584214240838044,
+      "nominal": 0.9,
+      "empirical_test_coverage": 0.8970833333333333
+    }
+  },
+  "interval_method": "split-conformal: +/- q-th quantile of absolute residuals on the validation split",
+  "error_analysis": {
+    "by_port": [
+      {
+        "port_of_entry": "Bengaluru Air Cargo",
+        "n": 376,
+        "mae": 1.3089401185003187
+      },
+      {
+        "port_of_entry": "Chennai Port",
+        "n": 397,
+        "mae": 1.2131688695836962
+      },
+      {
+        "port_of_entry": "ICD Tughlakabad",
+        "n": 412,
+        "mae": 1.0552843021695835
+      },
+      {
+        "port_of_entry": "JNPT Nhava Sheva",
+        "n": 421,
+        "mae": 1.2423022057996738
+      },
+      {
+        "port_of_entry": "Kolkata Port",
+        "n": 427,
+        "mae": 1.108694270387902
+      },
+      {
+        "port_of_entry": "Mundra Port",
+        "n": 367,
+        "mae": 1.2621908943146118
+      }
+    ],
+    "by_direction": [
+      {
+        "direction": "EXPORT",
+        "n": 472,
+        "mae": 1.168727166658962
+      },
+      {
+        "direction": "IMPORT",
+        "n": 1928,
+        "mae": 1.2015421036942142
+      }
+    ],
+    "by_risk_band": [
+      {
+        "band": "elevated",
+        "n": 809,
+        "mae": 1.2390646243841452
+      },
+      {
+        "band": "flagged",
+        "n": 401,
+        "mae": 1.8681505811015315
+      },
+      {
+        "band": "normal",
+        "n": 1190,
+        "mae": 0.9383871717957876
+      }
+    ]
+  },
+  "handles_unseen_categories": true,
+  "feature_names": [
+    "port_of_entry",
+    "origin_country",
+    "direction",
+    "is_restricted",
+    "risk_score",
+    "month"
+  ],
+  "limitations": [
+    "Synthetic clearance times; real durations depend on queues, holidays, agency responses and strikes not modelled here.",
+    "risk_score input is itself a model output; errors in it propagate into the estimate.",
+    "The output is an ESTIMATE with an empirical band, not a guaranteed delivery date."
+  ],
+  "version": "clearance-v2.20261202-cdd8eb",
+  "trained_at": "2026-12-02T15:34:09+00:00",
+  "dataset": {
+    "name": "synthetic_shipments.csv",
+    "sha256": "cdd8ebedff88254b59e782e4c787131886f0af9d103cb1a093d555a8368d86e6",
+    "rows": 12000,
+    "seed": 42,
+    "generator": "synthetic-v3",
+    "columns": [
+      "shipment_id",
+      "direction",
+      "hs_code",
+      "hs_chapter",
+      "product_description",
+      "origin_country",
+      "port_of_entry",
+      "declared_value_inr",
+      "quantity",
+      "unit_price",
+      "importer_id",
+      "importer_prior_flagged_count",
+      "month",
+      "is_restricted",
+      "is_fraud",
+      "true_hs_unit_price",
+      "clearance_days"
+    ],
+    "synthetic": true,
+    "note": "Entirely simulated data. Metrics describe recovery of simulated patterns, NOT real-world customs fraud detection.",
+    "fraud_rate": 0.16,
+    "sha256_verified": true
+  },
+  "seed": 42,
+  "artifact": "clearance_time_rf.joblib",
+  "artifact_sha256": "3b72c6db21bc8d14a709f2b593057f3de3e18314962eddb8dd4d243d436b10da"
+}

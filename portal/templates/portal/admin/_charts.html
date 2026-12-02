@@ -1,0 +1,8 @@
+<div class="grid g2">
+<section class="card"><h2>Shipments per day (30 days)</h2><div class="chart-box"><canvas data-chart="ch-vol" data-type="bar" data-stacked="1" aria-label="Shipments per day"></canvas></div>{{ charts.volume|json_script:"ch-vol" }}</section>
+<section class="card"><h2>Workflow status</h2><div class="chart-box"><canvas data-chart="ch-status" data-type="doughnut" aria-label="Shipments by status"></canvas></div>{{ charts.status|json_script:"ch-status" }}</section>
+<section class="card"><h2>Duty &amp; IGST assessed by month (INR)</h2><div class="chart-box"><canvas data-chart="ch-rev" data-type="bar" data-stacked="1" aria-label="Duty and IGST by month"></canvas></div>{{ charts.revenue|json_script:"ch-rev" }}</section>
+<section class="card"><h2>Average clearance time by port (days)</h2><div class="chart-box"><canvas data-chart="ch-clr" data-type="bar" data-label="Days" aria-label="Clearance time by port"></canvas></div>{{ charts.clearance|json_script:"ch-clr" }}</section>
+<section class="card"><h2>Inspection outcomes</h2><div class="chart-box"><canvas data-chart="ch-ins" data-type="doughnut" aria-label="Inspection outcomes"></canvas></div>{{ charts.inspection|json_script:"ch-ins" }}</section>
+<section class="card"><h2>High-risk flags per month</h2><div class="chart-box"><canvas data-chart="ch-risk" data-type="line" data-label="Flagged" aria-label="High-risk flags per month"></canvas></div>{{ charts.risk|json_script:"ch-risk" }}</section>
+</div>

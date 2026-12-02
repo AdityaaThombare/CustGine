@@ -1,0 +1,65 @@
+{% load portal_tags %}
+{% if kind == 'officer' and s.status != 'CLEARED' and s.status != 'REJECTED' %}
+<section class="card" id="officer-actions"><h2>Officer actions</h2>
+  {% if not mine and not unassigned %}
+    <div class="callout warn">Assigned to <strong>{{ s.assigned_officer.username }}</strong>. Only they (or an administrator) can act on this case.</div>
+  {% else %}
+    {% if unassigned %}<form method="post" action="{% url 'portal:shipment_action' s.pk 'claim' %}">{% csrf_token %}<button class="btn" type="submit">Claim this case</button></form><br>{% endif %}
+    {% if s.status == 'UNDER_ASSESSMENT' or s.status == 'INSPECTION_PENDING' or s.status == 'DUTY_PENDING' %}
+    <details {% if s.status == 'UNDER_ASSESSMENT' %}open{% endif %}><summary>1. Assess duty and IGST</summary>
+      <form method="post" action="{% url 'portal:shipment_action' s.pk 'assess' %}">{% csrf_token %}
+        {% for r in lines %}<div class="field"><label for="adj{{ r.declaration.pk }}">{{ r.declaration.hs_code_id }} - assessed value (INR)</label>
+          <input id="adj{{ r.declaration.pk }}" type="number" step="0.01" min="0" name="adj_{{ r.declaration.pk }}" placeholder="{{ r.declaration.declared_value_inr }} (declared)"></div>{% endfor %}
+        <div class="field"><label for="remarks">Remarks</label><input id="remarks" name="remarks" maxlength="500"></div>
+        <button class="btn primary" type="submit">{% if lines.0.official %}Re-compute assessment{% else %}Compute &amp; record assessment{% endif %}</button>
+        <p class="small muted">Duty and IGST are calculated server-side from the tariff; you can only adjust the assessed value.</p></form></details>
+    {% endif %}
+    {% if s.status == 'UNDER_ASSESSMENT' %}
+    <details><summary>2. Decide next step</summary>
+      <form method="post" action="{% url 'portal:shipment_action' s.pk 'route' %}" data-confirm="Route this shipment? This moves it to the next stage.">{% csrf_token %}
+        {% if s.fraud_flag %}<div class="callout warn">High-risk flag: an inspection (or an analyst review that clears the flag) is required before duty.</div>{% endif %}
+        <div class="field"><label><input type="checkbox" name="order_inspection" data-toggle="#insp-opts" {% if s.fraud_flag %}checked{% endif %}> Order an inspection</label></div>
+        <div id="insp-opts"><div class="field"><label for="itype">Inspection type</label>{{ route_form.inspection_type }}</div>
+        <div class="field"><label for="ireason">Reason / instructions</label><input id="ireason" name="reason" maxlength="500"></div></div>
+        <button class="btn primary" type="submit">Continue</button>
+        <p class="small muted">Without an inspection the trader is asked to pay duty. All documents must be present first.</p></form></details>
+    <details><summary>Ask the trader for more information</summary>
+      <form method="post" action="{% url 'portal:shipment_action' s.pk 'request_info' %}">{% csrf_token %}<textarea name="message" rows="3" required placeholder="What is missing or unclear?"></textarea><button class="btn" type="submit">Send request &amp; pause</button></form></details>
+    {% endif %}
+    {% if s.status == 'INSPECTION_PENDING' %}
+    <details><summary>Order an additional inspection</summary><form method="post" action="{% url 'portal:shipment_action' s.pk 'order_inspection' %}">{% csrf_token %}{{ route_form.inspection_type }}<input name="reason" placeholder="reason"><button class="btn small" type="submit">Order</button></form></details>
+    {% endif %}
+    {% if s.status == 'DUTY_PAID' %}
+    <form method="post" action="{% url 'portal:shipment_action' s.pk 'release' %}" data-confirm="Clear this shipment for release?">{% csrf_token %}<div class="field"><label for="rel">Release remarks</label><input id="rel" name="remarks"></div><button class="btn primary" type="submit">Grant clearance</button></form>
+    {% endif %}
+    {% if s.status != 'FILED' %}
+    <details><summary>Reject shipment</summary>
+      <form method="post" action="{% url 'portal:shipment_action' s.pk 'reject' %}" data-confirm="Reject this shipment? This is final.">{% csrf_token %}<textarea name="reason" rows="3" required placeholder="Reason (shown to the trader)"></textarea><button class="btn danger" type="submit">Reject</button></form>
+      <p class="small muted">Only a person can reject. A risk score alone never rejects a shipment.</p></details>
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% if kind == 'analyst' and s.status != 'CLEARED' and s.status != 'REJECTED' %}
+<section class="card" id="analyst-actions"><h2>Record a risk review</h2>
+  <form method="post" action="{% url 'portal:shipment_action' s.pk 'risk_review' %}" data-confirm="Save this review? It becomes part of the permanent record.">{% csrf_token %}
+    <div class="field"><label for="dec">Decision</label>{{ review_form.decision }}</div>
+    <div class="field"><label for="rn">Reasoning (required)</label>{{ review_form.notes }}</div>
+    <button class="btn primary" type="submit">Save review</button></form>
+  <p class="small muted"><strong>Anomaly &ne; suspicion &ne; wrongdoing.</strong> "Explained" clears the model flag with your reasoning on record; "Recommend inspection" and "Refer" alert the officer, who decides.</p>
+</section>
+{% endif %}
+
+{% if kind == 'admin' and s.status != 'CLEARED' and s.status != 'REJECTED' %}
+<section class="card"><h2>Assign officer</h2>
+  <form class="inline-form" method="post" action="{% url 'portal:shipment_action' s.pk 'assign' %}">{% csrf_token %}{{ assign_form.officer }}<button class="btn" type="submit">Assign</button></form></section>
+{% endif %}
+
+{% if kind == 'inspector' %}
+<section class="card"><h2>Why this inspection</h2>
+  <p>Declared HS codes: {% for r in lines %}{{ r.declaration.hs_code_id }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+  {% if s.fraud_flag %}<p><span class="badge bad">flagged</span> The model flagged unusual features (advisory). Inspect the goods against the documents; do not assume wrongdoing.</p>{% endif %}
+  {% if s.risk_reasons %}<ul class="small">{% for r in s.risk_reasons %}<li>{{ r.text }}</li>{% endfor %}</ul>{% endif %}
+</section>
+{% endif %}

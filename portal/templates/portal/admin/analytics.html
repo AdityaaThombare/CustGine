@@ -1,0 +1,6 @@
+{% extends "portal/base.html" %}{% block title %}Analytics{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Analytics</h1><p class="muted">Shipment volume, workflow, revenue, clearance time, inspections and risk flags. Drawn from live database records.</p></div></div>
+{% include "portal/admin/_charts.html" %}
+{% endblock %}
+{% block scripts_lib %}{% include "portal/_chart_lib.html" %}{% endblock %}

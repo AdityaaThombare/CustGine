@@ -1,0 +1,6 @@
+{% extends "portal/base.html" %}{% block title %}Inspection history{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Inspection history</h1><p class="muted">Results are final once recorded.</p></div></div>
+<form class="filters" method="get"><div><label for="result">Result</label><select id="result" name="result"><option value="">All</option><option value="PASS" {% if params.result == 'PASS' %}selected{% endif %}>Pass</option><option value="FAIL" {% if params.result == 'FAIL' %}selected{% endif %}>Fail</option></select></div><button class="btn" type="submit">Apply</button></form>
+<section class="card flush">{% include "portal/inspector/_rows.html" with rows=page %}{% include "portal/_pager.html" %}</section>
+{% endblock %}

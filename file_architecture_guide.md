@@ -1,57 +1,40 @@
-# Customs Clearance Engine - File Architecture Guide
+# File architecture guide
 
-## High Priority (Core Backend & Logic)
-
-### 1. `customs/models.py`
-**What it does:** Defines the entire database schema using Django's ORM. 
-**Why it matters:** It handles the relational mapping of `User`, `Shipment`, `Declaration`, `HSCode`, `DutyAssessment`, and `Payment`. This is where we defined `shipment_ref` generation and our status enums.
-
-### 2. `customs/serializers.py`
-**What it does:** Translates complex database models into JSON data.
-**Why it matters:** When the React frontend asks for data, the serializers format it correctly. It also handles basic validation (e.g., ensuring `ShipmentCreateSerializer` only accepts specific fields).
-
-### 3. `customs/views.py` & `customs/dashboards.py`
-**What it does:** Defines the REST API endpoints and business logic.
-**Why it matters:** `views.py` controls the ModelViewSets for CRUD operations, and enforcing permissions (`IsCustomsOfficer`). `dashboards.py` houses the optimized raw SQL queries and Django aggregations used to generate the charts.
-
-### 4. `customs/ml/hs_suggester.py` & `customs/tasks.py`
-**What it does:** The Machine Learning and Asynchronous worker logic.
-**Why it matters:** 
-- `hs_suggester.py` uses TF-IDF and Cosine Similarity to compare incoming product descriptions against known tariff codes to suggest the best `HSCode`.
-- `tasks.py` contains the Celery asynchronous jobs that execute the ML predictions (like Risk Scoring) in the background so the API doesn't freeze.
-
----
-
-## Medium Priority (Database & Infrastructure)
-
-### 5. `sql/triggers_and_constraints.sql`
-**What it does:** Raw SQL script executed directly in PostgreSQL.
-**Why it matters:** Contains the unbreakable database logic. It sets up the `customs_auditlog` and the append-only trigger function that logs all `INSERT/UPDATE/DELETE` operations.
-
-### 6. `customs_project/settings.py`
-**What it does:** The central configuration file for the Django backend.
-**Why it matters:** Configures the database connection, Celery broker URL (Redis), installed apps, CORS policies, and JWT token authentication settings.
-
-### 7. `docker-compose.yml`
-**What it does:** Orchestrates the deployment of the entire system.
-**Why it matters:** Maps the ports, links the containers together (so Django can find Postgres and Redis), and defines the volume mounts for persistent data and ML artifacts.
-
----
-
-## High Priority (Frontend React SPA)
-
-### 8. `frontend/src/App.jsx` & `frontend/src/contexts/AuthContext.jsx`
-**What it does:** The entry point of the React application.
-**Why it matters:** Handles React Router logic (protected routes vs login page). `AuthContext` manages the JWT tokens in `localStorage` and handles the login/logout state globally.
-
-### 9. `frontend/src/api/client.js`
-**What it does:** Axios API client configuration.
-**Why it matters:** Automatically intercepts every request to attach the `Authorization: Bearer <token>` header, and automatically handles refreshing the token if it expires.
-
-### 10. `frontend/src/components/layout/NewShipmentPanel.jsx`
-**What it does:** The sliding panel for "Manual Shipment Adder".
-**Why it matters:** Handles a multi-step form to create a Shipment first, and then attach a Declaration (items). Uses React Query mutations to post data to the API.
-
-### 11. `frontend/src/pages/DashboardPage.jsx`
-**What it does:** The main visual interface.
-**Why it matters:** Uses Recharts to render the interactive graphs. It consumes the data endpoints (`useShipmentStats`, `useRiskStats`) to populate the KPIs and timeline.
+```
+manage.py                      dev entry point (settings_dev)
+customs_project/               settings.py (production-safe) · settings_dev.py · urls.py · celery.py · wsgi.py
+customs/                       core domain app
+  models.py                    schema (Organization, User, Shipment, Declaration, DutyAssessment, Inspection, Payment,
+                               Document, ShipmentEvent, ShipmentComment, Notification, RiskReview, MLPredictionLog, ...)
+  views.py · serializers.py · permissions.py · urls.py · dashboards.py · api_exceptions.py   REST API (JWT)
+  auth.py · middleware.py · db.py        audit-actor plumbing (app.current_user for DB triggers)
+  db_rules.py                  loads/verifies sql/triggers_and_constraints.sql
+  signals.py · tasks.py        first-declaration hook; Celery tasks (ML screening, overdue notices)
+  services/
+    workflow.py                every state change (role checks, pre-conditions, events, notifications)
+    access.py                  object-level visibility (the one place that scopes data)
+    duty.py · documents.py · notifications.py · queues.py · config.py · reports.py (PDF)
+    analysis.py                ML screening of a filed shipment · ml_monitoring.py  logging, outcomes, drift
+  ml/
+    risk_model.py · hs_suggester.py · clearance_predictor.py    inference (+ fallbacks)
+    features.py                feature code shared with training · common.py  artifacts, versions, compatibility
+    health.py · reference/country_risk.json · artifacts/ (joblib, reports/, manifest.json)
+    training/                  pure scikit-learn: synthetic.py · dataset.py · hs.py · risk.py · clearance.py · pipeline.py
+  management/commands/         seed_hscodes · seed_demo (seed_sample_data alias) · install_db_rules · ml_generate_data ·
+                               ml_train · ml_evaluate · ml_check_artifacts · benchmark
+  migrations/                  0001 schema · 0002 v1 rules · 0003 · 0004 portal schema · 0005 backfill · 0006 v2 rules · 0007
+  tests/                       153 tests (see README)
+portal/                        server-rendered role portals
+  urls.py · mixins.py · forms.py · helpers.py · context_processors.py
+  views/ auth.py trader.py staff.py admin.py common.py
+  templates/portal/ base.html · shipment_detail.html · trader/ officer/ inspector/ analyst/ admin/ auth/ ...
+  static/portal/ portal.css · portal.js
+sql/
+  triggers_and_constraints.sql canonical (v2) rules, idempotent
+  versions/v1_initial.sql      frozen original rules used by migration 0002
+ml_training/                   thin standalone wrappers (generate_synthetic_data.py, train.py), data/, DATASET_CARD.md
+frontend/                      legacy React SPA (JWT client) + nginx.conf (proxies /portal, /accounts, /api, /admin)
+deploy/                        entrypoint.sh · nginx.conf
+docs/                          ARCHITECTURE.md · ER_DIAGRAM.md · ML.md
+docker-compose.yml · docker-compose.prod.yml · Dockerfile · .env.example
+```

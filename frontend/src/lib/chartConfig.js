@@ -33,16 +33,16 @@ export const STATUS_COLORS = {
   FILED:           'var(--chart-1)',
   UNDER_ASSESSMENT:'var(--chart-3)',
   DUTY_PENDING:    'var(--chart-4)',
-  CLEARED:         'var(--chart-2)',
-  REJECTED:        'var(--chart-8)',
-  ON_HOLD:         'var(--chart-5)',
+  CLEARED:         'var(--chart-7)',
+  REJECTED:        'var(--chart-2)',
+  ON_HOLD:         'var(--chart-6)',
 }
 
 // â”€â”€ Risk level colours â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const RISK_COLORS = {
-  Low:    'var(--chart-2)',
-  Medium: 'var(--chart-3)',
-  High:   'var(--chart-8)',
+  Low:    'var(--chart-4)',
+  Medium: 'var(--chart-5)',
+  High:   'var(--chart-2)',
 }
 
 // â”€â”€ Status filter options (used by ShipmentsPage filter select) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

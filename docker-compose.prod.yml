@@ -1,0 +1,19 @@
+# Production overrides:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Requires real secrets in the environment/.env (SECRET_KEY >= 32 random chars, DB password, ALLOWED_HOSTS,
+# CSRF_TRUSTED_ORIGINS, e-mail settings) and TLS terminated in front (set X-Forwarded-Proto).
+# customs_project.settings refuses to start with a weak/missing SECRET_KEY or DEBUG on.
+services:
+  web:
+    environment:
+      DJANGO_SETTINGS_MODULE: customs_project.settings
+      DEBUG: "False"
+  celery_worker:
+    environment:
+      DJANGO_SETTINGS_MODULE: customs_project.settings
+      DEBUG: "False"
+  celery_beat:
+    environment:
+      DJANGO_SETTINGS_MODULE: customs_project.settings
+      DEBUG: "False"
+  db:
+    ports: !reset []

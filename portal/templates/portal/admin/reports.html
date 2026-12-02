@@ -1,0 +1,5 @@
+{% extends "portal/base.html" %}{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reports</h1><p class="muted">CSV exports generated from live data. Text cells are neutralised against spreadsheet formula injection.</p></div></div>
+<section class="card"><ul>{% for k, label in kinds.items %}<li><a href="?kind={{ k }}">{{ label }}</a></li>{% endfor %}<li><a href="{% url 'portal:admin_audit' %}?export=csv">Audit log</a></li></ul></section>
+{% endblock %}

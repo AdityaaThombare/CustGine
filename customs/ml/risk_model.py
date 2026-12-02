@@ -1,130 +1,90 @@
-"""
-Inference-time wrapper around the offline-trained Isolation Forest risk
-model (see ml_training/train_risk_model.py).
+"""Inference wrapper for the shipment risk / anomaly model
+(training lives in customs/ml/training/risk.py).
 
-Design:
-- The trained artifact is a single joblib bundle containing the fitted
-  IsolationForest, a StandardScaler, the feature name order, min/max bounds
-  used to normalize the raw anomaly score into a 0-1 "risk_score", and two
-  lookup tables (historical average declared value per HS code, and a
-  country risk table) computed at training time from the synthetic dataset.
-- If the artifact hasn't been trained/copied into place yet (e.g. fresh dev
-  checkout before running ml_training/), this module falls back to a
-  transparent rule-based score so the rest of the system (workflow routing,
-  API) keeps functioning rather than hard-failing. This fallback is logged
-  clearly so it's never mistaken for the trained model in a demo.
+What the numbers mean
+---------------------
+* `risk_score`  : 0-1 anomaly RANK. 0.9 means "more unusual than ~90% of the
+  training population". It is NOT a probability and NOT evidence of fraud.
+* `calibrated_probability`: isotonic mapping of the score to the fraud rate
+  observed on the SYNTHETIC validation set. Meaningful only for synthetic data.
+* `fraud_flag`  : risk_score >= configurable threshold. It prioritises human
+  review/inspection; a flagged shipment is a case for review, not a finding.
+
+Fallback: if the trained artifact is missing or incompatible, a transparent
+rule-based score is used and the result is explicitly marked `is_fallback`.
 """
 import logging
-import os
-from pathlib import Path
+import time
 
-import joblib
 import numpy as np
+
+from customs.ml import features as F
+from customs.ml.common import load_bundle
 
 logger = logging.getLogger("customs.ml")
 
-ARTIFACT_FILENAME = "risk_isolation_forest.joblib"
-
-_bundle_cache = None
+FALLBACK_VERSION = "rule_based_fallback_v1"
 
 
-def _artifact_path():
-    env_dir = os.environ.get("ML_ARTIFACTS_DIR")
-    if env_dir and Path(env_dir).exists():
-        return Path(env_dir) / ARTIFACT_FILENAME
-    return Path(__file__).resolve().parent / "artifacts" / ARTIFACT_FILENAME
+def prior_flagged_count(shipment) -> int:
+    """Earlier shipments of the same trader/organization that were flagged
+    high-risk or failed an inspection (same meaning as in training)."""
+    from django.db.models import Q
+    from customs.models import Shipment
+    owner = shipment.importer_exporter
+    qs = Shipment.objects.exclude(pk=shipment.pk)
+    if shipment.created_at:
+        qs = qs.filter(created_at__lt=shipment.created_at)
+    qs = qs.filter(importer_exporter__organization_id=owner.organization_id) if owner.organization_id \
+        else qs.filter(importer_exporter_id=owner.id)
+    return qs.filter(Q(fraud_flag=True) | Q(inspections__result="FAIL")).distinct().count()
 
 
-def _load_bundle():
-    global _bundle_cache
-    if _bundle_cache is not None:
-        return _bundle_cache
-    path = _artifact_path()
-    if path.exists():
-        _bundle_cache = joblib.load(path)
-        logger.info("Loaded trained risk model from %s", path)
-    else:
-        _bundle_cache = None
-        logger.warning(
-            "Risk model artifact not found at %s — using rule-based fallback. "
-            "Run ml_training/train_risk_model.py and copy the .joblib file "
-            "into customs/ml/artifacts/ to enable the trained model.", path
-        )
-    return _bundle_cache
+def compute_features(shipment, bundle=None) -> dict:
+    if bundle is None:
+        bundle, _ = load_bundle("risk")
+    ref = bundle["ref_tables"] if bundle else {"by_hs": {}, "by_chapter": {}}
+    decls = list(shipment.declarations.select_related("hs_code"))
+    if not decls:
+        raise ValueError("Shipment has no declarations to score.")
+    lines = [(d.hs_code_id, d.declared_value_inr, d.quantity, d.hs_code.is_restricted) for d in decls]
+    feats = F.risk_feature_row(lines, shipment.origin_country, prior_flagged_count(shipment), ref)
+    if not all(np.isfinite(v) for v in feats.values()):
+        raise ValueError("Non-finite feature value; refusing to score.")
+    return feats
 
 
-def compute_features(shipment) -> dict:
-    """Builds the feature dict for one Shipment instance (Django model) from
-    its declarations + importer history. Import is local to avoid a
-    hard Django dependency when this module is used standalone (e.g. from
-    the training scripts for sanity checks)."""
-    declarations = list(shipment.declarations.all())
-    total_value = float(sum(d.declared_value_inr for d in declarations)) if declarations else 0.0
-    total_qty = float(sum(d.quantity for d in declarations)) if declarations else 1.0
-    unit_price = total_value / total_qty if total_qty else 0.0
-
-    primary_hs = declarations[0].hs_code_id if declarations else None
-
-    bundle = _load_bundle()
-    hs_avg_value = (bundle or {}).get("hs_avg_value", {})
-    country_risk = (bundle or {}).get("country_risk", {})
-
-    hs_avg = hs_avg_value.get(primary_hs, total_value or 1.0)
-    value_deviation_ratio = (total_value / hs_avg) if hs_avg else 1.0
-
-    origin_risk = country_risk.get(shipment.origin_country, 0.3)
-
-    importer_prior_flagged_count = float(
-        shipment.importer_exporter.shipments.filter(fraud_flag=True)
-        .exclude(id=shipment.id).count()
-    )
-
-    return {
-        "declared_value_inr": total_value,
-        "quantity": total_qty,
-        "unit_price": unit_price,
-        "value_deviation_ratio": value_deviation_ratio,
-        "origin_country_risk": origin_risk,
-        "importer_prior_flagged_count": importer_prior_flagged_count,
-    }
-
-
-def _rule_based_fallback(features: dict) -> float:
-    """Transparent, explainable fallback used only when no trained model is
-    present. Roughly: big deviation from HS-code historical value, risky
-    origin country, and importer history of fraud flags all push the score up."""
-    score = 0.0
-    dev = features["value_deviation_ratio"]
-    if dev < 0.5 or dev > 2.0:
-        score += 0.4
-    score += 0.3 * features["origin_country_risk"]
-    score += min(0.3, 0.1 * features["importer_prior_flagged_count"])
-    return float(np.clip(score, 0.0, 1.0))
-
-
-def score_shipment(shipment, threshold: float = 0.65) -> dict:
-    """Returns {"risk_score": float, "fraud_flag": bool, "features": dict,
-    "model_version": str} for a given Shipment instance."""
-    features = compute_features(shipment)
-    bundle = _load_bundle()
+def score_shipment(shipment, threshold: float = None) -> dict:
+    """Returns risk_score, fraud_flag, calibrated_probability, reasons,
+    features, model_version, is_fallback, fallback_reason, latency_ms."""
+    if threshold is None:
+        from customs.services.config import get_setting
+        threshold = get_setting("RISK_SCORE_INSPECTION_THRESHOLD")
+    t0 = time.perf_counter()
+    bundle, status = load_bundle("risk")
+    features = compute_features(shipment, bundle)
 
     if bundle is None:
-        risk_score = _rule_based_fallback(features)
-        version = "rule_based_fallback_v0"
-    else:
-        feature_order = bundle["feature_names"]
-        x = np.array([[features[f] for f in feature_order]])
-        x_scaled = bundle["scaler"].transform(x)
-        raw_score = bundle["model"].decision_function(x_scaled)[0]  # higher = more normal
-        # invert + min-max normalize using training-time bounds so 0=normal,1=anomalous
-        score_min, score_max = bundle["score_min"], bundle["score_max"]
-        inverted = -raw_score
-        risk_score = float(np.clip((inverted - score_min) / (score_max - score_min + 1e-9), 0.0, 1.0))
-        version = bundle.get("version", "isolation_forest_v1")
+        score = F.rule_based_score(features)
+        reasons = F.explain_risk(features, {})
+        reasons.insert(0, {"feature": "model", "severity": "info",
+                           "text": f"Trained risk model unavailable ({status['reason']}); a transparent rule-based score was used instead."})
+        return {"risk_score": round(score, 4), "fraud_flag": score >= threshold, "calibrated_probability": None,
+                "reasons": reasons, "features": features, "model_version": FALLBACK_VERSION,
+                "is_fallback": True, "fallback_reason": status["reason"],
+                "latency_ms": (time.perf_counter() - t0) * 1000}
 
-    return {
-        "risk_score": round(risk_score, 4),
-        "fraud_flag": risk_score >= threshold,
-        "features": features,
-        "model_version": version,
-    }
+    x = bundle["scaler"].transform(F.feature_vector(features, bundle["feature_names"]))
+    raw = -bundle["model"].decision_function(x)[0]
+    score = float(np.searchsorted(bundle["score_ref"], raw, side="right") / len(bundle["score_ref"]))
+    calibrated = float(bundle["calibrator"].predict([score])[0]) if bundle.get("calibrator") is not None else None
+    flagged = score >= threshold
+    reasons = F.explain_risk(features, bundle.get("stats", {}))
+    if flagged and not [r for r in reasons if r["severity"] in ("high", "medium")]:
+        reasons.append({"feature": "combination", "severity": "info",
+                        "text": "No single factor dominates; the combination of features is statistically unusual."})
+    return {"risk_score": round(score, 4), "fraud_flag": flagged,
+            "calibrated_probability": None if calibrated is None else round(calibrated, 4),
+            "reasons": reasons, "features": features,
+            "model_version": bundle["meta"]["version"], "is_fallback": False, "fallback_reason": "",
+            "latency_ms": (time.perf_counter() - t0) * 1000}

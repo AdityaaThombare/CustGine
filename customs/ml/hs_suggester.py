@@ -1,63 +1,92 @@
-"""
-Inference wrapper for HS-code auto-classification from free-text product
-descriptions (see ml_training/train_hs_classifier.py) — TF-IDF vectorizer +
-Multinomial Naive Bayes, returning top-k HS code suggestions with confidence.
-Deliberately a classical, explainable model rather than a black box —
-easier to defend in a compliance context than an opaque deep model.
+"""HS-code recommendation inference (training: customs/ml/training/hs.py).
+
+Rules:
+  * Every suggestion is joined to an actual HSCode row; the model can never
+    invent a tariff code. Codes the model knows but the tariff table lacks are dropped.
+  * Output is decision support. It is never presented as an official ruling.
+  * If the trained model is unavailable, a keyword match against the tariff
+    descriptions is returned and labelled as such (confidence = None).
 """
 import logging
-import os
-from pathlib import Path
+import re
+import time
 
-import joblib
+from django.db.models import Q
+
+from customs.ml.common import load_bundle
+from customs.models import HSCode
 
 logger = logging.getLogger("customs.ml")
 
-ARTIFACT_FILENAME = "hs_code_classifier.joblib"
-_bundle_cache = None
+MAX_TEXT = 500
+_WORD = re.compile(r"[a-z0-9]{3,}")
 
 
-def _artifact_path():
-    env_dir = os.environ.get("ML_ARTIFACTS_DIR")
-    if env_dir and Path(env_dir).exists():
-        return Path(env_dir) / ARTIFACT_FILENAME
-    return Path(__file__).resolve().parent / "artifacts" / ARTIFACT_FILENAME
+def _row(hs, confidence, low_conf=False):
+    return {"hs_code": hs.hs_code, "description": hs.description, "confidence": confidence,
+            "low_confidence": bool(low_conf), "duty_rate_percent": float(hs.duty_rate_percent),
+            "igst_rate_percent": float(hs.igst_rate_percent), "is_restricted": hs.is_restricted}
 
 
-def _load_bundle():
-    global _bundle_cache
-    if _bundle_cache is not None:
-        return _bundle_cache
-    path = _artifact_path()
-    if path.exists():
-        _bundle_cache = joblib.load(path)
-        logger.info("Loaded HS-code classifier from %s", path)
+def _keyword_fallback(text, top_k):
+    tokens = set(_WORD.findall(text.lower()))
+    if not tokens:
+        return []
+    scored = []
+    for hs in HSCode.objects.all():
+        words = set(_WORD.findall(hs.description.lower()))
+        overlap = len(tokens & words)
+        if overlap:
+            scored.append((overlap / (len(words) ** 0.5), hs))
+    scored.sort(key=lambda t: -t[0])
+    return [_row(hs, None, True) for _, hs in scored[:top_k]]
+
+
+def suggest_with_meta(product_description: str, top_k: int = 5, min_confidence: float = None) -> dict:
+    """{"suggestions": [...], "source": "model"|"keyword_fallback"|"none",
+        "model_version": str|None, "note": str, "latency_ms": float}"""
+    text = (product_description or "").strip()[:MAX_TEXT]
+    t0 = time.perf_counter()
+    if not text:
+        return {"suggestions": [], "source": "none", "model_version": None,
+                "note": "Enter a product description to get suggestions.", "latency_ms": 0.0}
+    if min_confidence is None:
+        from customs.services.config import get_setting
+        min_confidence = get_setting("HS_SUGGESTION_MIN_CONFIDENCE")
+
+    bundle, status = load_bundle("hs")
+    if bundle is not None:
+        pipe = bundle["pipeline"]
+        proba = pipe.predict_proba([text])[0]
+        ranked = sorted(zip(pipe.classes_, proba), key=lambda t: -t[1])[:25]
+        by_code = HSCode.objects.in_bulk([c for c, _ in ranked])
+        suggestions = [_row(by_code[c], round(float(p), 4), p < min_confidence)
+                       for c, p in ranked if c in by_code][:top_k]
+        if suggestions:
+            note = "Suggestions are decision support, not an official classification. Verify against the tariff."
+            if suggestions[0]["low_confidence"]:
+                note = "The model is not confident about this description. Check the tariff manually."
+            return {"suggestions": suggestions, "source": "model", "model_version": bundle["meta"]["version"],
+                    "note": note, "latency_ms": (time.perf_counter() - t0) * 1000}
+        reason = "the model's candidates are not in the tariff table"
     else:
-        _bundle_cache = None
-        logger.warning("HS-code classifier artifact not found at %s — suggestion endpoint will return empty results.", path)
-    return _bundle_cache
+        reason = status["reason"]
+
+    suggestions = _keyword_fallback(text, top_k)
+    return {"suggestions": suggestions, "source": "keyword_fallback", "model_version": None,
+            "note": f"ML suggestions unavailable ({reason}); showing keyword matches against tariff descriptions.",
+            "latency_ms": (time.perf_counter() - t0) * 1000}
 
 
 def suggest_hs_codes(product_description: str, top_k: int = 3) -> list:
-    bundle = _load_bundle()
-    if bundle is None or not product_description.strip():
-        return []
+    """Back-compat list form used by the REST API and the SPA."""
+    return suggest_with_meta(product_description, top_k)["suggestions"]
 
-    vectorizer = bundle["vectorizer"]
-    model = bundle["model"]
-    hs_descriptions = bundle["hs_descriptions"]  # {hs_code: description}
 
-    x = vectorizer.transform([product_description])
-    proba = model.predict_proba(x)[0]
-    classes = model.classes_
-
-    top_idx = proba.argsort()[::-1][:top_k]
-    results = []
-    for i in top_idx:
-        code = classes[i]
-        results.append({
-            "hs_code": code,
-            "description": hs_descriptions.get(code, ""),
-            "confidence": round(float(proba[i]), 4),
-        })
-    return results
+def search_tariff(query: str, limit: int = 20):
+    """Searchable tariff reference (code prefix or description words)."""
+    q = (query or "").strip()
+    if len(q) < 2:
+        return HSCode.objects.none()
+    qs = HSCode.objects.filter(Q(hs_code__startswith=q) | Q(description__icontains=q))
+    return qs.order_by("hs_code")[:limit]

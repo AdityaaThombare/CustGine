@@ -1,0 +1,11 @@
+{
+  "_notice": "ILLUSTRATIVE PLACEHOLDER priors, NOT official risk intelligence and NOT learned from any fraud label. They give the risk model a label-independent origin signal. Replace with a maintained, sourced table before any real use.",
+  "version": "country-prior-v1",
+  "default": 0.25,
+  "tiers": { "HIGH": 0.40, "MEDIUM": 0.25, "LOW": 0.12 },
+  "countries": {
+    "China": "HIGH", "UAE": "HIGH", "Vietnam": "HIGH",
+    "Bangladesh": "MEDIUM", "Malaysia": "MEDIUM", "Thailand": "MEDIUM", "Singapore": "MEDIUM",
+    "USA": "LOW", "Germany": "LOW", "Japan": "LOW", "South Korea": "LOW", "UK": "LOW"
+  }
+}

@@ -1,0 +1,20 @@
+{% extends "portal/base.html" %}{% load portal_tags %}{% block title %}Users{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Users</h1><p class="muted">Create staff accounts, assign roles, suspend or reactivate. Public registration can only create importer/exporter accounts.</p></div>
+<div class="actions"><a class="btn" href="{% url 'portal:admin_roles' %}">Role permission matrix</a></div></div>
+<section class="card user-create-panel" id="create-account">
+<details {% if show_form %}open{% endif %}><summary><span class="create-summary-icon" aria-hidden="true">+</span><strong>Create an account</strong><span class="muted small">Add a staff or trader account</span></summary>
+<form method="post" novalidate>{% csrf_token %}{{ form.non_field_errors }}<div class="grid g3">
+{% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}{% if f.help_text %}<span class="helptext">{{ f.help_text|safe }}</span>{% endif %}</div>{% endfor %}</div>
+<button class="btn primary" type="submit">Create account</button></form></details>
+</section>
+<form class="filters" method="get" role="search">
+  <div><label for="q">Search</label><input id="q" name="q" value="{{ params.q }}"></div>
+  <div><label for="role">Role</label><select id="role" name="role"><option value="">All</option>{% for v, l in roles %}<option value="{{ v }}" {% if params.role == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label for="active">State</label><select id="active" name="active"><option value="">All</option><option value="1" {% if params.active == '1' %}selected{% endif %}>Active</option><option value="0" {% if params.active == '0' %}selected{% endif %}>Suspended</option></select></div>
+  <button class="btn" type="submit">Apply</button></form>
+<section class="card flush"><div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th>Organization</th><th>State</th><th>Joined</th><th></th></tr></thead><tbody>
+{% for u in page %}<tr><td><strong>{{ u.username }}</strong><br><span class="small muted">{{ u.get_full_name }} {{ u.email }}</span></td><td>{{ u.get_role_display }}</td><td>{{ u.organization.name|default:"-" }}</td>
+<td>{% if u.is_active %}<span class="badge ok">active</span>{% else %}<span class="badge bad">suspended</span>{% endif %}</td><td>{{ u.date_joined|date:"d M Y" }}</td><td><a class="btn small" href="{% url 'portal:admin_user_edit' u.pk %}">Edit</a></td></tr>{% endfor %}
+</tbody></table></div>{% include "portal/_pager.html" %}</section>
+{% endblock %}

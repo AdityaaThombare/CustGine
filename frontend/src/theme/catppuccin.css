@@ -51,14 +51,14 @@
   --card-shadow:   0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
 
   /* Chart palette — 8 distinct accessible colours for Recharts */
-  --chart-1: #1e66f5;
-  --chart-2: #40a02b;
-  --chart-3: #df8e1d;
-  --chart-4: #fe640b;
-  --chart-5: #8839ef;
-  --chart-6: #04a5e5;
-  --chart-7: #179299;
-  --chart-8: #d20f39;
+  --chart-1: #5145e5;
+  --chart-2: #fb7185;
+  --chart-3: #0ea5e9;
+  --chart-4: #a4f13b;
+  --chart-5: #f59e0b;
+  --chart-6: #c026d3;
+  --chart-7: #2563eb;
+  --chart-8: #f97316;
 
   /* Chart tooltip */
   --tooltip-bg:     #ffffff;
@@ -118,14 +118,14 @@
   --card-shadow:   0 1px 3px rgba(0,0,0,.3), 0 1px 2px rgba(0,0,0,.2);
 
   /* Chart palette — same semantic slots, dark-friendly colours */
-  --chart-1: #8caaee;
-  --chart-2: #a6d189;
-  --chart-3: #e5c890;
-  --chart-4: #ef9f76;
-  --chart-5: #ca9ee6;
-  --chart-6: #85c1dc;
-  --chart-7: #81c8be;
-  --chart-8: #ea999c;
+  --chart-1: #a78bfa;
+  --chart-2: #fb7185;
+  --chart-3: #38bdf8;
+  --chart-4: #a4f13b;
+  --chart-5: #fbbf24;
+  --chart-6: #e879f9;
+  --chart-7: #60a5fa;
+  --chart-8: #fb923c;
 
   /* Chart tooltip */
   --tooltip-bg:     var(--ctp-crust);

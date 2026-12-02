@@ -1,3 +1,5 @@
+> **SUPERSEDED (historical snapshot).** Written before the multi-role portal work; some statements (e.g. the HS suggester using cosine similarity, ML auto-routing, the SPA as the only UI) no longer describe the system. See README.md and docs/ for the current state.
+
 # Customs Clearance Engine - Progress & Tech Stack Report
 
 ## 1. Project Overview & Progress

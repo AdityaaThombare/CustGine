@@ -1,0 +1,7 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Sign in{% endblock %} - Customs Clearance Engine</title><link rel="stylesheet" href="{% static 'portal/portal.css' %}"></head>
+<body><main class="auth-wrap"><div class="auth-card {% block wide %}{% endblock %}">
+<p class="right small muted">Demonstration system - sandbox payments, advisory ML</p>
+<div class="card">{% block body %}{% endblock %}</div></div></main>
+<script src="{% static 'portal/portal.js' %}"></script></body></html>
