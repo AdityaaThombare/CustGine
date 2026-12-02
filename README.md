@@ -6,8 +6,7 @@ inspectors, DRI analysts and administrators each get their own workspace; ML mod
 deterministic database rules and human decisions stay in charge.
 
 > **Honest status.** This is a final-year-project/demo system. Payments are a **sandbox simulation**; no ICEGATE,
-> DGFT, SWIFT, Bharatkosh, e-KYC or other government/financial system is connected. All ML metrics are on
-> **synthetic data** and are not real-world accuracy figures. See [Known limitations](#known-limitations).
+> DGFT, SWIFT, Bharatkosh, e-KYC or other government/financial system is connected.Not real-world accuracy figures. See [Known limitations](#known-limitations).
 
 ## Contents
 [Quick start](#quick-start) · [Demo accounts](#demo-data-and-accounts) · [Roles](#roles-and-portals) · [Workflow](#shipment-workflow) ·
